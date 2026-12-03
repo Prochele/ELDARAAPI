@@ -20,6 +20,8 @@ const getProfile = async (userId) => {
       RM.RoleName AS roleName,
       PM.PlanCode AS planCode,
       PM.PlanName AS planName,
+      PM.MonthlyPrice AS monthlyPrice,
+      MGM.PlanEndDate AS planEndDate,
       USM.StatusName AS statusName,
       U.MemberGroupID AS memberGroupId,
       U.CreatedOn AS createdOn

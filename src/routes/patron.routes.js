@@ -7,6 +7,7 @@ const sessionMiddleware = require('../middlewares/session.middleware');
 router.post(
   '/create',
   sessionMiddleware,
+  require('../billing/access').requirePaidAccess,
   patronController.createPatron
 );
 

@@ -13,6 +13,9 @@ const assertRazorpayConfig = () => {
 };
 
 const createRazorpayOrder = async (payload) => {
+  if (process.env.BILLING_LEGACY_CHECKOUT_DISABLED === 'true') {
+    throw new Error('Please update ELDARA to use Google Play payment choice.');
+  }
   assertRazorpayConfig();
 
   const planId = Number(payload.planId);

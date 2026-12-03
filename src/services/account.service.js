@@ -3,7 +3,8 @@ const paymentRepository = require('../repositories/payment.repository');
 const planRepository = require('../repositories/plan.repository');
 
 const getProfile = async (userId) => {
-  return accountRepository.getProfile(userId);
+  const profile = await accountRepository.getProfile(userId);
+  return profile ? require('../billing/domain').planStatus(profile) : null;
 };
 
 const updateEmail = async (userId, emailId) => {
@@ -35,6 +36,9 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
 
   const requiresPayment = Number(plan.MonthlyPrice) > 0;
 
+  if (requiresPayment && process.env.BILLING_LEGACY_CHECKOUT_DISABLED === 'true') {
+    return { IsSuccess: 0, Message: 'Please update ELDARA and use the secure payment flow to renew your plan.' };
+  }
   if (requiresPayment) {
     const transaction = await paymentRepository.getVerifiedUnusedTransaction(
       paymentTransactionId

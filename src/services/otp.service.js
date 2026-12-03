@@ -133,5 +133,8 @@ exports.verifyOtp = async ({ contactType, contactValue, otp }) => {
     throw new Error('Verification failed');
   }
 
-  return result; // returns { IsValid, Message }
+  if (Number(result.IsValid) === 1 && require('../billing/domain').enabled()) {
+    result.billingProof = require('../billing/domain').contactProof(contactType, contactValue);
+  }
+  return result; // returns { IsValid, Message, billingProof? }
 };

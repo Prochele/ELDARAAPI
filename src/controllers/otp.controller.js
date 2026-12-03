@@ -16,10 +16,10 @@ exports.generateOtp = async (req, res, next) => {
 
 exports.verifyOtp = async (req, res, next) => {
   try {
-    console.log("OTP API HIT:", req.body);
     const result = await otpService.verifyOtp(req.body);
-    console.log("VERIFY OTP RESULT:", result);
-    return successResponse(res, result);
+    // Preserve the existing app's response contract until India billing is activated.
+    if (!require('../billing/domain').enabled()) return successResponse(res, result);
+    return res.status(Number(result.IsValid) === 1 ? 200 : 400).json({ success: Number(result.IsValid) === 1, message: result.Message, data: result });
   } catch (err) {
     next(err);
   }

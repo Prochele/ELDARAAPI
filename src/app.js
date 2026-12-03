@@ -94,6 +94,7 @@ app.use('/api/walking', require('./routes/walking.routes').createWalkingRouter({
   authenticate: require('./middlewares/session.middleware'),
 }));
 app.use('/api/payments', paymentRoutes);
+app.use('/api/billing', require('./billing/routes').router);
 app.use('/api/plans', planRoutes);
 app.use('/api/admin', adminRoutes);
 /**

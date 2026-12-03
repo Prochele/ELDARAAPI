@@ -18,6 +18,7 @@ const guard = (resolve) => async (req, res, next) => {
   try {
     const patronId = await resolve(req, db);
     await assertPatronAccess(db, req.user, patronId);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) await require('../billing/access').assertPaidFamilyWrite(db, req.user, patronId);
     next();
   } catch (e) {
     if (e.status) return res.status(e.status).json({ success: false, message: e.message });

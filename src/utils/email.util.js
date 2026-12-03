@@ -155,3 +155,19 @@ exports.sendPlanInvoiceEmail = async (invoice) => {
 
     return await sesClient.send(command);
 };
+
+exports.sendRenewalEmail = async ({ EmailID, FirstName, PlanName, PlanEndDate }) => {
+    const expiry = new Date(PlanEndDate).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    });
+    const text = `Dear ${FirstName || 'ELDARA user'},\n\nYour ELDARA ${PlanName} plan expires on ${expiry} IST.\n\nTo renew, open ELDARA, go to the menu, choose Change Plan, and select Renew plan. You can pay through Google Play or Razorpay as offered in the app. Renewal is manual; you will not be charged automatically.\n\nIf you renew before expiry, one calendar month is added to your existing expiry date. After expiry, login and free features remain available and your existing health records are retained. Paid features become available again after renewal.\n\nIf you have already renewed, check your updated expiry date in ELDARA.\n\nRegards,\nThe ELDARA Team\nPROCHELE SOFTWARE SOLUTIONS PRIVATE LIMITED\ninfo@prochele.com`;
+    return sesClient.send(new SendEmailCommand({
+        Source: INVOICE_SOURCE,
+        Destination: { ToAddresses: [EmailID] },
+        Message: {
+            Subject: { Charset: 'UTF-8', Data: 'Your ELDARA plan renewal reminder' },
+            Body: { Text: { Charset: 'UTF-8', Data: text } },
+        },
+    }));
+};

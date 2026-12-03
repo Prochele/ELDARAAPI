@@ -69,6 +69,7 @@ router.get(
 );
 router.post(
   '/assignments',
+  require('../billing/access').requirePaidAccess,
   handle((r) => service.propose(r.user, r.body))
 );
 router.put(

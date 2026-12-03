@@ -28,6 +28,7 @@ const { startScheduler } = require('./services/scheduler.service');
   try {
     // start background jobs
     startScheduler();
+    require('./billing/worker').startBillingWorker();
     require('./services/careNotice.service').startCareNoticeWorker();
     require('./services/wellnessCleanup.service').startWellnessCleanup(
       require('./services/wellness.service').createWellnessService({ pool: require('./config/db') })

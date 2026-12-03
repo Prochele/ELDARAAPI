@@ -50,6 +50,9 @@ const registerUser = async (payload) => {
 
   const requiresPayment = Number(plan.MonthlyPrice) > 0;
 
+  if (requiresPayment && process.env.BILLING_LEGACY_CHECKOUT_DISABLED === 'true') {
+    return { success: false, message: 'Please update ELDARA and use the secure payment flow to register for this paid plan.' };
+  }
   if (requiresPayment) {
     const transaction = await paymentRepository.getVerifiedUnusedTransaction(
       payload.paymentTransactionId
