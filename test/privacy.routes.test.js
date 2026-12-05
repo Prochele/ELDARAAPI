@@ -5,11 +5,11 @@ const d=require('../src/privacy/domain');
 test('privacy HTTP routes require authentication, use its identity and fail clearly before activation',async()=>{
   const previous=process.env.PRIVACY_CONTROLS_ENABLED;
   process.env.PRIVACY_CONTROLS_ENABLED='false';
-  let recorded=null;
+  let recorded=null,alreadyRecorded=false;
   const app=express();app.use(express.json());
   app.use('/api/privacy',createPrivacyRouter({repository:{
     summary:async userId=>({requests:[{id:`owned-by-${userId}`}],consents:[],analyticsEnabled:false}),
-    submit:async(userId,body)=>{recorded={userId,body};return {id:'request-123',state:'SUBMITTED'};},
+    submit:async(userId,body)=>{recorded={userId,body};return {id:'request-123',state:alreadyRecorded?'APPROVED':'SUBMITTED',existing:alreadyRecorded};},
   },authenticate:(req,res,next)=>{
     if(req.headers.authorization!=='Bearer owner-session')return res.status(401).json({success:false});
     req.user={UserID:7,RoleCode:'PTA'};next();
@@ -32,7 +32,10 @@ test('privacy HTTP routes require authentication, use its identity and fail clea
     const summary=await call('/me');assert.equal(summary.body.data.userId,7);assert.equal(summary.cache,'no-store');
     assert.equal((await call('/requests',{type:'DELETION',details:'Delete my account',clientKey:'request-key-123',userId:99})).status,400);
     const result=await call('/requests',{type:'DELETION',details:'Delete my account',clientKey:'request-key-123'});
-    assert.equal(recorded.userId,7);assert.equal(result.body.data.state,'SUBMITTED');assert.match(result.body.data.message,/No records have been deleted/);
+    assert.equal(recorded.userId,7);assert.equal(result.body.data.state,'SUBMITTED');assert.match(result.body.data.message,/Submission itself does not delete/);
+    alreadyRecorded=true;
+    const retry=await call('/requests',{type:'DELETION',details:'Delete my account',clientKey:'request-key-123'});
+    assert.equal(retry.body.data.state,'APPROVED');assert.match(retry.body.data.message,/actions may already have occurred/);
     assert.equal((await call('/requests/request-123/cancel',{})).status,400);
     assert.equal((await call('/consent',{})).status,400);
   }finally{

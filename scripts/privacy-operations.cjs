@@ -15,7 +15,7 @@ const main=async()=>{
     port:Number(process.env.PRIVACY_OPERATOR_PORT||3306),
     user:process.env.PRIVACY_OPERATOR_USER,password:process.env.PRIVACY_OPERATOR_PASSWORD,
     database:process.env.PRIVACY_OPERATOR_DATABASE,
-    ssl:process.env.PRIVACY_OPERATOR_SOCKET?undefined:{rejectUnauthorized:true,...(process.env.PRIVACY_OPERATOR_CA?{ca:fs.readFileSync(process.env.PRIVACY_OPERATOR_CA,'utf8')}:{})},
+    ssl:process.env.PRIVACY_OPERATOR_SOCKET?undefined:{rejectUnauthorized:true,verifyIdentity:true,...(process.env.PRIVACY_OPERATOR_CA?{ca:fs.readFileSync(process.env.PRIVACY_OPERATOR_CA,'utf8')}:{})},
     ...(process.env.PRIVACY_OPERATOR_SOCKET?{socketPath:process.env.PRIVACY_OPERATOR_SOCKET}:{}),
     timezone:'Z',connectionLimit:2,
   });

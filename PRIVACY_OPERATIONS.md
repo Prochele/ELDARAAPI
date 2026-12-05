@@ -17,7 +17,7 @@ Monitor error counts using route templates and safe codes, not raw SQL, tokens, 
 
 ## Handling a request
 
-The app exposes only authenticated, account-owned intake and status. There is no public administrator endpoint. The CLI records review decisions; **it does not itself export, correct, erase or anonymise data**.
+The app exposes only authenticated, account-owned intake and status. There is no public administrator endpoint. The review CLI records decisions; it does not execute erasure. The separately prepared fulfilment CLI now performs scoped actions described in [PRIVACY_FULFILMENT.md](PRIVACY_FULFILMENT.md), including verified database removal and exact-key object erasure. It does not automatically complete a whole privacy case or erase every shared/provider/device copy.
 
 1. A support operator checks the queue during each staffed support day and monitors `info@prochele.com`, including requests from deactivated accounts. Assign a case owner, received time and an applicable due date after assessing current legal/platform requirements. Publish a response period only after the company can meet it; these files do not invent one.
 2. Triage the category, scope and urgency. Acknowledge with the request reference and next step. Do not ask for passwords, OTP disclosure, payment PINs or unrestricted identity documents. A signed-in request proves the session, not every representative's authority. Verify proportionately through established contact ownership and, where necessary, narrowly scoped evidence kept in restricted case storage.
@@ -55,6 +55,8 @@ Supply explicit `PRIVACY_OPERATOR_HOST`, `PRIVACY_OPERATOR_PORT`, `PRIVACY_OPERA
 For an access export: verify identity/scope; collect only the subject's information; redact other people's data, security credentials and secrets; deliver through an approved secure, expiring channel with access controls; log fulfilment reference, not a copy of health records. For corrections: validate authoritative fields and downstream dependencies and record attribution. For erasure: do not use a blanket `DELETE UserMaster` or cascading deletion without a schema/authority review and a recoverable, approved plan.
 
 ## Company and legal readiness gates
+
+The owner has explicitly instructed that their prompts constitute company decisions for this work and has authorised continuing local implementation. Do not use a generic need for another company decision as a reason to stop that work. Record specific unresolved facts, legal constraints and actual service/stage requirements instead. This does not invent case-specific customer erasure requests, missing provider account evidence or authorisation for a separately held release/deployment stage.
 
 - Assign accountable support/privacy/security owners and escalation cover; verify contact publication and response procedures. Customer Support naming follows the owner's instruction but does not establish any legally required appointment.
 - Verify Railway/database, AWS storage/SMS/email, Firebase/Google, OpenAI OCR and Razorpay arrangements: actual purposes, data, access, subprocessors, locations/transfers, retention, safeguards and deletion assistance. A vendor's public privacy page alone is not a processing agreement or proof of Indian storage.

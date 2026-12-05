@@ -1,18 +1,16 @@
 const express = require('express');
-const multer = require('multer');
+const {safeFileUpload} = require('../middlewares/uploadSafety.middleware');
 const fileController = require('../controllers/file.controller');
 const sessionMiddleware = require('../middlewares/session.middleware');
 const {guard,fileTarget}=require('../middlewares/careAccess.middleware');
 
 const router = express.Router();
 
-const upload = multer({ storage: multer.memoryStorage() });
-
 // Upload
 router.post(
   '/upload',
   sessionMiddleware,
-  upload.single('file'),
+  safeFileUpload,
   guard(fileTarget),
   fileController.uploadFile
 );

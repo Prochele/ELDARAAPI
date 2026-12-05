@@ -60,7 +60,7 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
     });
     await t.test('retry-safe privacy intake creates one auditable request without deleting or deactivating',async()=>{
       const body=d.request({type:'DELETION',details:'Please review deletion of my account data',clientKey:'deletion-retry-123'});
-      const results=await Promise.all([r.submit(1,body),r.submit(1,body)]);assert.equal(results[0].id,results[1].id);
+      const results=await Promise.all(Array.from({length:8},()=>r.submit(1,body)));assert.ok(results.every(item=>item.id===results[0].id));
       assert.equal((await read('SELECT COUNT(*) n FROM PrivacyRequest'))[0].n,1);
       assert.equal((await read('SELECT COUNT(*) n FROM PrivacyRequestEvent'))[0].n,1);
       assert.equal((await read('SELECT StatusID FROM UserMaster WHERE UserID=1'))[0].StatusID,1);
@@ -86,7 +86,7 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
       await assert.rejects(r.preference(1,false,'preference-key-002',0),e=>e.status===409);
       await r.preference(1,false,'preference-key-002',set.version);
       assert.equal((await r.summary(1)).analyticsEnabled,false);
-      await Promise.all([r.accept(1,consent,'accept-current-001'),r.accept(1,consent,'accept-current-001')]);
+      await Promise.all(Array.from({length:8},()=>r.accept(1,consent,'accept-current-001')));
       assert.equal((await r.summary(1)).consents.length,1);assert.equal((await r.summary(2)).consents.length,0);
     });
     await t.test('adding an adult patron records the declaration atomically without claiming legal verification',async()=>{

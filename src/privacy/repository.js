@@ -37,14 +37,14 @@ const createPrivacyRepository = pool => {
     // Unique ownership/key + content check make retries safe without merging different requests.
     try {
       return await transaction(async c => {
-        const prior = (await rows('SELECT * FROM PrivacyRequest WHERE UserID=? AND ClientKey=? FOR UPDATE', [userId,body.clientKey], c))[0];
-        if (prior) {
-          if (prior.PayloadHash !== body.payloadHash) d.fail('That request reference was already used for different details.',409);
-          return { id: prior.RequestID, state: prior.State, existing: true };
-        }
         const id = randomUUID();
         await rows(`INSERT INTO PrivacyRequest(RequestID,UserID,ClientKey,RequestType,RequestDetails,PayloadHash,CreatedAt,UpdatedAt)
-          VALUES(?,?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))`, [id,userId,body.clientKey,body.type,body.details,body.payloadHash],c);
+          VALUES(?,?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE RequestID=RequestID`, [id,userId,body.clientKey,body.type,body.details,body.payloadHash],c);
+        // Let the unique index serialize insert/retry before reading. Locking an
+        // absent key first can deadlock and race the winner's eventual commit.
+        const [saved]=await rows('SELECT * FROM PrivacyRequest WHERE UserID=? AND ClientKey=?',[userId,body.clientKey],c);
+        if(!saved||saved.PayloadHash!==body.payloadHash)d.fail('That request reference was already used for different details.',409);
+        if(saved.RequestID!==id)return {id:saved.RequestID,state:saved.State,existing:true};
         await rows(`INSERT INTO PrivacyRequestEvent(EventID,RequestID,Version,State,Actor,CreatedAt)
           VALUES(?,?,1,'SUBMITTED',?,UTC_TIMESTAMP(3))`,[randomUUID(),id,`user:${userId}`],c);
         return { id, state:'SUBMITTED', existing:false };
@@ -60,6 +60,10 @@ const createPrivacyRepository = pool => {
     const matches=record=>record.TermsVersion===acceptance.termsVersion&&record.PrivacyVersion===acceptance.privacyVersion&&record.TermsHash===acceptance.terms&&record.PrivacyHash===acceptance.privacy;
     try {
       return await transaction(async c => {
+        // The real subject row exists already and supplies a stable lock even
+        // before the first acceptance row has been created.
+        const [subject]=await rows('SELECT UserID FROM UserMaster WHERE UserID=? FOR UPDATE',[userId],c);
+        if(!subject)d.fail('Account not found.',404);
         const [existing]=await rows('SELECT * FROM PrivacyConsent WHERE UserID=? AND SourceKey=? FOR UPDATE',[userId,`account:${key}`],c);
         if(existing&&!matches(existing))d.fail('That acceptance reference was already used for different notices.',409);
         if(!existing)await recordConsent(c,userId,acceptance,`account:${key}`);

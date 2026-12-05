@@ -25,7 +25,9 @@ const createPrivacyRouter=({repository,authenticate})=>{
   }));
   router.post('/requests',handle(async req=>{
     const result=await repository.submit(d.identity(req.user),d.request(req.body));
-    return {...result,message:'Your request is recorded for review. No records have been deleted and your login is unchanged. Identity or authority checks may be needed.'};
+    return {...result,message:result.existing
+      ?'This request was already recorded. Check its current status and support response; reviewed actions may already have occurred.'
+      :'Your request is recorded for review. Submission itself does not delete records or change your login. Identity or authority checks may be needed.'};
   }));
   router.post('/requests/:id/cancel',handle(req=>{
     if(!Number.isInteger(req.body?.version)||req.body?.version<1) d.fail('Refresh your request before cancelling.');
