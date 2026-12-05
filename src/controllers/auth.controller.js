@@ -30,7 +30,6 @@ const { successResponse } = require('../utils/response.util');
 
 const generateLoginOtp = async (req, res, next) => {
   try {
-    console.log("🔥 generateLoginOtp API HIT", req.body);
     const { mobileNumber, otp, deviceUUID, platform, appVersion } = req.body;
 
     if (otp) {
@@ -46,7 +45,6 @@ const generateLoginOtp = async (req, res, next) => {
     }
 
     const result = await authService.generateLoginOtp(mobileNumber);
-    console.log(result);
     return res.status(result.success ? 200 : 400).json(result);
 
   } catch (error) {

@@ -150,7 +150,7 @@ const verifyPayment = async (payload) => {
       paymentDate: transaction.VerifiedOn,
     });
   } catch (error) {
-    console.error('Plan invoice email send failed:', error);
+    console.error('Plan invoice email send failed', require('../utils/logger.util').safeError(error));
   }
 
   return {

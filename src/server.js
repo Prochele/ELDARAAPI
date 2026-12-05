@@ -42,6 +42,6 @@ const { startScheduler } = require('./services/scheduler.service');
     });
 
   } catch (err) {
-    console.error('Startup error:', err);
+    console.error('Startup failed', require('./utils/logger.util').safeError(err));
   }
 })();

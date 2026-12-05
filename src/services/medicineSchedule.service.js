@@ -55,7 +55,7 @@ const getMedicineSchedule = async (patronId) => {
         try {
           imageUrl = await getSignedFileUrl(item.ImageKey);
         } catch (e) {
-          console.error("S3 URL Error:", e);
+          console.error('Medicine file link unavailable', require('../utils/logger.util').safeError(e));
         }
       } else if (item.FileId) {
         // Fallback for direct API file viewing if used

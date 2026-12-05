@@ -40,7 +40,6 @@ try {
 
   return rows;
   } catch (err) {
-  console.error('DB ERROR...........:', err);
   throw err;
 }
 };

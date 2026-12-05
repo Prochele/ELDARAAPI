@@ -1,6 +1,6 @@
 # Privacy controls: deployment and fulfilment
 
-Prepared 5 December 2026. Source preparation is not deployment or certification of legal compliance. Public support identity: **ELDARA Customer Support — info@prochele.com**. Do not describe an unappointed individual as a statutory officer. The company must confirm the responsible-person arrangements and whether the published contact meets each applicable requirement.
+Prepared 5 December 2026. Source preparation is not deployment or certification of legal compliance. Public support identity: **ELDARA Customer Support — info@prochele.com**. Do not describe an unappointed individual as a statutory officer. The owner has now appointed **Dr. Imtiaz Sajid Baig — Grievance Officer, info@prochele.com**. The local app, archived policy and website drafts publish that name. Staff the mailbox and cover; address privacy grievances expeditiously within one month of receipt, subject to shorter applicable requirements. See PRIVACY_REQUIREMENTS_MATRIX.md.
 
 ## Deployment order and compatibility
 
@@ -32,7 +32,7 @@ The app exposes only authenticated, account-owned intake and status. There is no
 
 `node scripts/privacy-operations.cjs queue` lists pending metadata; `inspect <request-id>` exposes personal case details and must run in a restricted terminal. Do not paste its output into public issues, analytics or application logs. The script does not load application `.env`.
 
-Supply explicit `PRIVACY_OPERATOR_HOST`, `PRIVACY_OPERATOR_PORT`, `PRIVACY_OPERATOR_DATABASE`, `PRIVACY_OPERATOR_USER`, and `PRIVACY_OPERATOR_PASSWORD` through an approved secret mechanism. Remote connections validate TLS; set `PRIVACY_OPERATOR_CA` to the trusted CA file where necessary. `PRIVACY_OPERATOR_SOCKET` is for an intentionally selected local database. Use separate read-only queue/inspection and tightly restricted review credentials. Do not use a general application/root credential in production.
+Supply explicit `PRIVACY_OPERATOR_HOST`, `PRIVACY_OPERATOR_PORT`, `PRIVACY_OPERATOR_DATABASE`, `PRIVACY_OPERATOR_USER`, and `PRIVACY_OPERATOR_PASSWORD` through an approved secret mechanism. Remote connections validate TLS; set `PRIVACY_OPERATOR_CA` to the trusted CA file and, for the inspected proxy, `PRIVACY_OPERATOR_TLS_SERVER_NAME` to the authenticated private certificate identity. See DATABASE_TLS_DEPLOYMENT.md. `PRIVACY_OPERATOR_SOCKET` is for an intentionally selected local database. Use separate read-only queue/inspection and tightly restricted review credentials. Do not use a general application/root credential in production.
 
 `node scripts/privacy-operations.cjs review <request-id> <decision.json>` requires `PRIVACY_OPERATOR_REVIEW_APPROVED=true`. The decision includes `actor`, current `version`, allowed next `state`, and a user-facing `response`. Approval/completion additionally requires `identityVerified:true`, `evidenceReference`, and `decision.scope`. Completion needs `decision.fulfilmentReference`; deletion also needs `retainedCategories` and `retentionExplanation`; withdrawal also needs `processingStopped`. Keep the JSON and evidence references out of Git. The flag is a technical guard, not company approval or actual fulfilment evidence.
 
@@ -58,7 +58,7 @@ For an access export: verify identity/scope; collect only the subject's informat
 
 The owner has explicitly instructed that their prompts constitute company decisions for this work and has authorised continuing local implementation. Do not use a generic need for another company decision as a reason to stop that work. Record specific unresolved facts, legal constraints and actual service/stage requirements instead. This does not invent case-specific customer erasure requests, missing provider account evidence or authorisation for a separately held release/deployment stage.
 
-- Assign accountable support/privacy/security owners and escalation cover; verify contact publication and response procedures. Customer Support naming follows the owner's instruction but does not establish any legally required appointment.
+- Assign accountable support/privacy/security owners and escalation cover; verify contact publication and response procedures. The owner-approved Grievance Officer appointment is now recorded; publication and actual request handling still require verification.
 - Verify Railway/database, AWS storage/SMS/email, Firebase/Google, OpenAI OCR and Razorpay arrangements: actual purposes, data, access, subprocessors, locations/transfers, retention, safeguards and deletion assistance. A vendor's public privacy page alone is not a processing agreement or proof of Indian storage.
 - Review directory listing permission/source for each private agency and advocate. Independence/no referral fee does not establish publication permission. Do not claim provider endorsement, guaranteed results or blanket immunity for Prochele's own conduct.
 - Approve category-specific retention and backup/log schedules, lawful bases and exceptions; implement those approved schedules. Do not invent statutory periods or apply security-log retention to all health data.

@@ -3,17 +3,13 @@
 const fs=require('node:fs');
 const mysql=require('mysql2/promise');
 const {createPrivacyFulfilment}=require('../src/privacy/fulfilment');
+const {privacyOperatorDatabaseOptions}=require('../src/config/privacyOperatorDatabaseOptions');
 const main=async()=>{
   const [command,id,scopeOrFile]=process.argv.slice(2);
   if(!['preview','execute'].includes(command))throw Error('Use preview <request-id> <scope> or execute <request-id> <approved-plan.json>.');
   if(!process.env.PRIVACY_OPERATOR_DATABASE||!process.env.PRIVACY_OPERATOR_USER)throw Error('Configure the explicit PRIVACY_OPERATOR_* connection. Application .env is not loaded.');
   if(command==='execute'&&process.env.PRIVACY_OPERATOR_FULFILMENT_APPROVED!=='true')throw Error('Execution needs explicit fulfilment authorisation.');
-  const pool=mysql.createPool({
-    host:process.env.PRIVACY_OPERATOR_HOST||'127.0.0.1',port:Number(process.env.PRIVACY_OPERATOR_PORT||3306),
-    user:process.env.PRIVACY_OPERATOR_USER,password:process.env.PRIVACY_OPERATOR_PASSWORD,database:process.env.PRIVACY_OPERATOR_DATABASE,
-    ...(process.env.PRIVACY_OPERATOR_SOCKET?{socketPath:process.env.PRIVACY_OPERATOR_SOCKET}:{ssl:{rejectUnauthorized:true,verifyIdentity:true,...(process.env.PRIVACY_OPERATOR_CA?{ca:fs.readFileSync(process.env.PRIVACY_OPERATOR_CA,'utf8')}:{})}}),
-    timezone:'Z',connectionLimit:2,
-  });
+  const pool=mysql.createPool(privacyOperatorDatabaseOptions());
   try{
     const input=command==='execute'?JSON.parse(fs.readFileSync(scopeOrFile,'utf8')):null;
     let eraseOwnedObjects;

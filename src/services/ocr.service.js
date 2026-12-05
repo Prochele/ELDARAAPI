@@ -31,6 +31,9 @@ const callOpenAIVision = async (imageUrl) => {
     },
     body: JSON.stringify({
       model: OPENAI_MODEL,
+      // OCR uses only this response; do not retain retrievable response state.
+      // Provider abuse-monitoring/legal retention is a separate account policy.
+      store: false,
       input: [
         {
           role: 'user',
@@ -108,7 +111,7 @@ const parseOCRResponse = (aiResponse) => {
     };
 
   } catch (err) {
-    console.error('OCR FULL RESPONSE:', JSON.stringify(aiResponse, null, 2));
+    console.error('OCR parsing failed', { code: 'INVALID_OCR_RESPONSE' });
     throw new Error('OCR parsing failed');
   }
 };

@@ -7,7 +7,6 @@ exports.insertVitals = async (req, res, next) => {
 
         res.json(result);
     } catch (err) {
-        console.error("VITALS ERROR:", err);
         next(err);
     }
 };

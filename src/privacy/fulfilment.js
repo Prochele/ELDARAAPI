@@ -2,6 +2,7 @@
 // Every scope is for the verified request's own subject, never supplied UserID.
 const {randomUUID,createHash}=require('node:crypto');
 const d=require('./domain');
+const {enforceRetentionFloor}=require('./retentionPolicy');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const scopes={
   ERASE_PERSONAL_WALKING:{type:'DELETION',erase:true,steps:[
@@ -99,6 +100,7 @@ const createPrivacyFulfilment=(pool,{eraseOwnedObjects}={})=>{
       if(review?.reviewed!==true||typeof review.evidenceReference!=='string'||review.evidenceReference.trim().length<5||
         !Number.isFinite(Date.parse(review.eraseNotBefore))||Date.parse(review.eraseNotBefore)>Date.now())
         d.fail('A recorded retention review and an elapsed permitted-erasure date are required.',409);
+      enforceRetentionFloor(review);
     }
     const plan=await inventory(c,item,input.scope,true);
     if(plan.planHash!==input.planHash)d.fail('Records changed after preview. Review a fresh preview before execution.',409);

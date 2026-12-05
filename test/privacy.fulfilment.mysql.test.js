@@ -69,6 +69,14 @@ test('reviewed privacy fulfilment on the complete schema with synthetic users',{
       assert.equal((await read('SELECT COUNT(*) n FROM UserTokens WHERE UserID=2'))[0].n,1);
       assert.equal((await read('SELECT StatusID FROM UserMaster WHERE UserID=2'))[0].StatusID,1);
     });
+    await t.test('an elapsed operator date cannot override a longer lawful hold or produce an execution claim',async()=>{
+      const id=await approved('DELETION',['ERASE_PERSONAL_WALKING'],{reviewed:true,evidenceReference:'retention-check',
+        eraseNotBefore:'2000-01-01T00:00:00Z',lawfulHolds:[{reason:'Synthetic lawful investigation hold',
+          evidenceReference:'restricted:legal-1',until:'2099-01-01T00:00:00Z'}]});
+      await assert.rejects(execution(id,'ERASE_PERSONAL_WALKING'),/minimum or hold/);
+      assert.equal((await read('SELECT COUNT(*) n FROM WalkingDailySnapshot WHERE UserID=1'))[0].n,1);
+      assert.equal((await read('SELECT COUNT(*) n FROM PrivacyFulfilment WHERE RequestID=?',[id]))[0].n,0);
+    });
     await t.test('erasure rejects stale previews, removes owned history and is retry-safe without completing the case',async()=>{
       const id=await approved('DELETION',['ERASE_PERSONAL_WALKING']);
       const plan=await service.preview(id,'ERASE_PERSONAL_WALKING');

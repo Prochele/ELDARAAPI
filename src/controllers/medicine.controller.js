@@ -11,14 +11,12 @@ const addMedicineSchedule = async (req, res, next) => {
     };
 
     const result = await medicineService.addMedicineSchedule(payload);
-    console.log('Medicine schedule created:........', result);
     return successResponse(
       res,
       'Medicine schedule created successfully',
       result
     );
   } catch (error) {
-    console.error('Error creating medicine schedule:.......', error);
     next(error);
   }
 };
