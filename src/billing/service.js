@@ -81,6 +81,8 @@ const createBillingService = ({
         initialExternalId = previous.InitialExternalID || previous.PurchaseID;
     } else {
       const p = payload.signup || {};
+      require('../privacy/domain').assertAdultDOB(p.dob);
+      const legalAcceptance = require('../privacy/domain').consent(p.consent);
       d.verifyContact(payload.emailProof, "EMAIL", p.emailId);
       d.verifyContact(payload.mobileProof, "MOBILE", p.mobileNumber);
       if (
@@ -91,6 +93,7 @@ const createBillingService = ({
       )
         d.fail("Complete your registration details");
       signup = {
+        ...(legalAcceptance ? { legalAcceptance } : {}),
         firstName: String(p.firstName).trim().slice(0, 100),
         lastName: String(p.lastName).trim().slice(0, 100),
         mobileNumber: d.mobile(p.mobileNumber),

@@ -17,7 +17,9 @@ router.post(
 router.post(
   '/log-status',
   authenticateSession,
-  guard(resource('MedicineSchedule','ScheduleId',r=>r.body.scheduleId)),
+  // Expiry must not prevent logging an existing medicine intake. The patron
+  // authorisation check still applies; only the paid-feature gate is bypassed.
+  guard(resource('MedicineSchedule','ScheduleId',r=>r.body.scheduleId), { existingMedicineIntake: true }),
   medicineController.logMedicineStatus
 );
 module.exports = router;

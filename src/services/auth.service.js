@@ -204,9 +204,7 @@ const generateLoginOtp = async (mobileNumber) => {
   const reviewerOtpSet = await setReviewerOtp(mobileNumber);
 
   if (reviewerOtpSet) {
-    logger.info('Play reviewer login OTP prepared', {
-      identifier: mobileNumber,
-    });
+    logger.info('Play reviewer login OTP prepared');
 
     return {
       success: true,
@@ -233,22 +231,16 @@ const generateLoginOtp = async (mobileNumber) => {
   const email = result.EmailID;
   const mobnumber = result.MobileNumber;
 
-  logger.info('OTP generated', {
-    mobnumber,
-    email
-  });
+  logger.info('OTP generated');
 
   try {
 
-    console.log("Sending OTP email to:", email);
 
     await emailUtil.sendOtpEmail(email, otp, expiry);
     await smsUtil.sendOtpSms(mobnumber, otp);
   } catch (error) {
 
-    logger.error('OTP email sending failed', {
-      error: error.message
-    });
+    logger.error('OTP delivery failed');
 
   }
 
@@ -285,9 +277,7 @@ const verifyLoginOtp = async (mobileNumber, otp) => {
 
 const authenticateUserService = async (loginData) => {
 
-  logger.info('Authentication attempt', {
-    identifier: loginData.identifier,
-  });
+  logger.info('Authentication attempt');
 
   await setReviewerOtp(loginData.identifier);
 
@@ -295,7 +285,6 @@ const authenticateUserService = async (loginData) => {
 
   logger.info('Authentication result', {
     isValid: dbResult.isValid,
-    message: dbResult.message,
   });
 
   return {

@@ -108,18 +108,18 @@ test('personal walking access, retries, goals, history and cleanup against isola
       await service.putDailySteps(patron,{days:[day({date:'2026-11-17'}),day({date:'2026-11-18'})]});
       await write(service,{UserID:3,RoleCode:'PTA'},{steps:1234,distanceMeters:800});
     });
-    await t.test('seven-day cleanup deletes old walks and snapshots including snapshot-only inactive owners',async()=>{
+    await t.test('seven-day cleanup retains recent data and goals when accounts deactivate',async()=>{
       await service.create(patron,walk(100,{date:'2026-11-17'}));await service.create(patron,walk(101,{date:'2026-11-18'}));
       await pool.query('UPDATE UserMaster SET StatusID=0 WHERE UserID=1');
       await pool.query('UPDATE UserMaster SET StatusID=0 WHERE UserID=3');
       const next=createWalkingService({pool,clock:()=>new Date('2026-11-24T12:00:00Z')});await next.cleanup();
       assert.equal((await next.overview(patron)).days.some(d=>d.date==='2026-11-17'),false);
       assert.equal((await next.overview(patron)).days.some(d=>d.date==='2026-11-18'),true);
-      const [goals]=await pool.query('SELECT * FROM WalkingGoal WHERE UserID=1');assert.equal(goals.length,0);
+      const [goals]=await pool.query('SELECT * FROM WalkingGoal WHERE UserID=1');assert.equal(goals.length,1);
       const daily=await next.dailySteps(patron);
       assert.deepEqual(daily.days.map(d=>d.date),['2026-11-23','2026-11-18']);
       const [inactiveSnapshots]=await pool.query('SELECT * FROM WalkingDailySnapshot WHERE UserID IN (1,3)');
-      assert.equal(inactiveSnapshots.length,0);
+      assert.equal(inactiveSnapshots.length,2);
       await rejects(next.history(patron,'2026-11-17'),400);
     });
   } finally {await pool.end();await setup.query(`DROP DATABASE ${database}`);await setup.end();}

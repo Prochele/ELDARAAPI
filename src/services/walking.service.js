@@ -122,25 +122,7 @@ const createWalkingService = ({ pool, accessPool = pool, clock = () => new Date(
         const r = await q(pool, 'DELETE FROM WalkingDailySnapshot WHERE SnapshotDate<? LIMIT 500', [w.oldestDate]);
         removed += r.affectedRows; if (r.affectedRows < 500) break;
       }
-      // Local review can use a separate, read-only identity pool.
-      let after=0;
-      for (let batch=0;batch<500;batch++) {
-        const ids=(await q(pool, `SELECT UserID id FROM (SELECT UserID FROM WalkingLog UNION SELECT UserID FROM WalkingGoal
-          UNION SELECT UserID FROM WalkingDailySnapshot) owners
-          WHERE UserID>? ORDER BY UserID LIMIT 500`, [after])).map(r=>Number(r.id));
-        if (!ids.length) break;
-        const active=new Set((await q(accessPool,'SELECT UserID id FROM UserMaster WHERE StatusID=1 AND UserID IN (?)',[ids])).map(r=>Number(r.id)));
-        const inactive=ids.filter(id=>!active.has(id));
-        if (inactive.length) {
-          await q(pool,'DELETE FROM WalkingLog WHERE UserID IN (?)',[inactive]);
-          await q(pool,'DELETE FROM WalkingGoal WHERE UserID IN (?)',[inactive]);
-          for (let batch=0;batch<100;batch++) {
-            const r = await q(pool,'DELETE FROM WalkingDailySnapshot WHERE UserID IN (?) LIMIT 500',[inactive]);
-            if (r.affectedRows < 500) break;
-          }
-        }
-        after=ids.at(-1); if (ids.length<500) break;
-      }
+      // Deactivation is reversible. Reviewed erasure is separate from normal expiry.
       return { removed };
     },
   };

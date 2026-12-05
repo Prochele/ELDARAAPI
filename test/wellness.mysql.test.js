@@ -128,11 +128,12 @@ test('Wellness access, edits, deletion, assistance and retention against isolate
       await rejected(service.overview(ct, 2), 403);
       assert.deepEqual((await service.patrons(ct)).items, []);
     });
-    await t.test('deactivated accounts do not retain unresolved assistance forever', async () => {
+    await t.test('deactivation blocks access without treating it as an erasure request', async () => {
       await service.createRequest(patron, 2, { category: 'other', description: 'Account will close' });
       await pool.query('UPDATE UserMaster SET StatusID=0 WHERE UserID=2');
       await service.cleanup();
-      const [rows] = await pool.query('SELECT ID FROM WellnessAssistance WHERE PatronID=2'); assert.equal(rows.length, 0);
+      const [rows] = await pool.query('SELECT ID FROM WellnessAssistance WHERE PatronID=2'); assert.ok(rows.length > 0);
+      await rejected(service.overview(patron, 2), 403);
     });
   } finally {
     await pool.end(); await setup.query(`DROP DATABASE ${database}`); await setup.end();

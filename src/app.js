@@ -89,6 +89,10 @@ app.use('/api/wellness', require('./routes/wellness.routes').createWellnessRoute
   authenticate: require('./middlewares/session.middleware'),
 }));
 app.use('/api/account', accountRoutes);
+app.use('/api/privacy', require('./privacy/routes').createPrivacyRouter({
+  repository: require('./privacy/repository').createPrivacyRepository(require('./config/db')),
+  authenticate: require('./middlewares/session.middleware'),
+}));
 app.use('/api/walking', require('./routes/walking.routes').createWalkingRouter({
   service: require('./services/walking.service').createWalkingService({ pool: require('./config/db') }),
   authenticate: require('./middlewares/session.middleware'),

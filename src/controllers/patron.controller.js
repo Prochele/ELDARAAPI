@@ -18,7 +18,8 @@ const createPatron = async (req, res, next) => {
       provinceId: req.body.provinceId,
       districtId: req.body.districtId,
       cityId: req.body.cityId,
-      areaId: req.body.areaId
+      areaId: req.body.areaId,
+      authority: req.body.authority
     };
 
     const result = await patronService.createPatron(data);
@@ -41,7 +42,6 @@ const getPatronList = async (req, res, next) => {
     const roleCode = req.user.RoleCode;
 
     const patrons = await patronService.getPatronList(userId, roleCode);
-    console.log("Patron List:", patrons);
 
     return responseUtil.successResponse(res, 'Patron list fetched', patrons);
 

@@ -12,11 +12,17 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
   const scope = async (user, patronId) => {
     if (!v.roles.includes(user.RoleCode)) v.fail('Wellness is not available for this account.', 403);
     const uid = v.number(user.UserID), today = window().today;
-    const [owner] = await q(accessPool, `SELECT U.UserID id,PM.PlanCode planCode FROM UserMaster U
+    const billing=require('../billing/domain');
+    const planControls=require('../billing/planChanges').enabled();
+    const [owner] = await q(accessPool, `SELECT U.UserID id,PM.PlanCode planCode
+      ${billing.enabled()?',PM.MonthlyPrice monthlyPrice,G.PlanEndDate planEndDate':''}
+      ${planControls?',EXISTS(SELECT 1 FROM BillingAccessReset X WHERE X.MemberGroupID=G.MemberGroupID) hadPaidAccess':''}
+      FROM UserMaster U
       LEFT JOIN MemberGroupMaster G ON G.MemberGroupID=U.MemberGroupID
       LEFT JOIN PlanMaster PM ON PM.PlanID=G.PlanID WHERE U.UserID=? AND U.StatusID=1 LIMIT 1`, [uid]);
     if (!owner) v.fail('This account is no longer active.', 403);
-    const selfOnly = user.RoleCode === 'PTASelf' || owner.planCode === 'BASIC';
+    const selfOnly = (user.RoleCode === 'PTASelf' || owner.planCode === 'BASIC') && !owner.hadPaidAccess;
+    const paidExpired=billing.enabled()&&billing.expiredPaid(owner.monthlyPrice,owner.planEndDate,clock());
     let condition, args;
     if (user.RoleCode === 'CT') {
       condition = `EXISTS(SELECT 1 FROM CareAssignment A WHERE A.PatronID=P.UserID AND A.CaretakerID=?
@@ -37,13 +43,16 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
     const rows = await q(accessPool, `SELECT DISTINCT P.UserID id,CONCAT_WS(' ',P.FirstName,P.LastName) name
       FROM UserMaster P WHERE P.StatusID=1 AND ${condition} ORDER BY P.UserID`, args);
     const items = rows.map(p => ({ ...p, id: Number(p.id), isSelf: Number(p.id) === uid,
-      canWrite: user.RoleCode !== 'CT' }));
+      canWrite: user.RoleCode !== 'CT' && (Number(p.id)===uid || owner.planCode!=='BASIC'&&!paidExpired) }));
     if (patronId !== undefined && !items.length) v.fail('You no longer have access to this patron’s wellness.', 403);
     return patronId === undefined ? items : items[0];
   };
   const writable = async (user, patronId) => {
     if (user.RoleCode === 'CT') v.fail('Caretakers can only view assigned patrons’ wellness.', 403);
-    return scope(user, patronId);
+    const patron = await scope(user, patronId);
+    if(!patron.canWrite)v.fail('Existing wellness records remain available to view. Renew a paid family plan to make changes.',402);
+    await require('../billing/access').assertPaidFamilyWrite(accessPool,user,patron.id);
+    return patron;
   };
   const tx = async (work) => {
     const db = await pool.getConnection();
@@ -150,22 +159,7 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
           if (result.affectedRows < 500) break;
         }
       }
-      // An open request must not outlive the account it belongs to.
-      let after = 0;
-      for (let batch = 0; batch < 500; batch++) {
-        const ids = (await q(pool, `SELECT PatronID id FROM (
-          SELECT PatronID FROM WellnessCheckIn UNION SELECT PatronID FROM WellnessAssistance
-          ) subjects WHERE PatronID>? ORDER BY PatronID LIMIT 500`, [after])).map(r => Number(r.id));
-        if (!ids.length) break;
-        const active = new Set((await q(accessPool, 'SELECT UserID id FROM UserMaster WHERE StatusID=1 AND UserID IN (?)', [ids])).map(r => Number(r.id)));
-        const inactive = ids.filter(id => !active.has(id));
-        if (inactive.length) {
-          checkIns += (await q(pool, 'DELETE FROM WellnessCheckIn WHERE PatronID IN (?)', [inactive])).affectedRows;
-          assistance += (await q(pool, 'DELETE FROM WellnessAssistance WHERE PatronID IN (?)', [inactive])).affectedRows;
-        }
-        after = ids.at(-1);
-        if (ids.length < 500) break;
-      }
+      // Inactive status alone is not an instruction to erase shared care records.
       return { checkIns, assistance };
     },
   };

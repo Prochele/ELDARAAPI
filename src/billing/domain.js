@@ -46,16 +46,17 @@ const productFor = (plan) => {
     fail("This paid plan is not available yet", 503);
   return p;
 };
+const expiredPaid=(price,end,now=new Date())=>Number(price)>0&&(!end||!Number.isFinite(new Date(end).getTime())||new Date(end)<=now);
 const planStatus = (profile, now = new Date()) => {
   const paid = Number(profile.monthlyPrice) > 0;
-  const expiry = profile.planEndDate ? new Date(profile.planEndDate) : null;
-  const expired = paid && (!expiry || expiry <= now);
+  const expired = expiredPaid(profile.monthlyPrice,profile.planEndDate,now);
   return {
     ...profile,
     paidPlan: paid,
     planExpired: expired,
     effectivePlanCode: expired ? "BASIC" : profile.planCode,
     autoRenewal: false,
+    serverTime: now.toISOString(),
   };
 };
 const secret = () => {
@@ -164,6 +165,7 @@ module.exports = {
   products,
   productFor,
   planStatus,
+  expiredPaid,
   contactProof,
   verifyContact,
   validatePlay,

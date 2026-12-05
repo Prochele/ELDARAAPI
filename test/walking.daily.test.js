@@ -177,35 +177,17 @@ test('write or response-read failure rolls back the whole batch and releases its
   }
 });
 
-test('cleanup expires snapshots in bounded batches and finds snapshot-only inactive owners', async () => {
-  const calls = [], logExpiry = [500, 2], dailyExpiry = [500, 1], inactiveDaily = [500, 7];
-  const pool = { query: async ({ sql }, args) => {
-    calls.push({ sql, args });
-    if (sql.startsWith('DELETE FROM WalkingLog WHERE WalkDate')) {
-      assert.deepEqual(args, ['2026-11-19']); return [{ affectedRows: logExpiry.shift() }];
-    }
-    if (sql.startsWith('DELETE FROM WalkingDailySnapshot WHERE SnapshotDate')) {
-      assert.match(sql, /SnapshotDate<\? LIMIT 500$/);
-      assert.deepEqual(args, ['2026-11-19']); return [{ affectedRows: dailyExpiry.shift() }];
-    }
-    if (sql.startsWith('SELECT UserID id FROM (')) {
-      assert.match(sql, /UNION SELECT UserID FROM WalkingDailySnapshot/);
-      assert.deepEqual(args, [0]); return [[{ id: 17 }, { id: 18 }]];
-    }
-    assert.deepEqual(args, [[17]]);
-    if (sql.startsWith('DELETE FROM WalkingDailySnapshot WHERE UserID')) {
-      assert.match(sql, /LIMIT 500$/); return [{ affectedRows: inactiveDaily.shift() }];
-    }
-    assert.match(sql, /^DELETE FROM Walking(Log|Goal) WHERE UserID IN \(\?\)$/);
-    return [{ affectedRows: 0 }];
-  } };
-  const accessPool = { query: async ({ sql }, args) => {
-    assert.match(sql, /WHERE StatusID=1 AND UserID IN \(\?\)/);
-    assert.deepEqual(args, [[17, 18]]); return [[{ id: 18 }]];
-  } };
-  assert.deepEqual(await createWalkingService({ pool, accessPool, clock }).cleanup(), { removed: 1003 });
-  assert.equal(calls.filter(c => /WalkingDailySnapshot WHERE UserID/.test(c.sql)).length, 2);
-  assert.equal(logExpiry.length + dailyExpiry.length + inactiveDaily.length, 0);
+test('cleanup expires only time-limited history and does not erase deactivated accounts', async () => {
+  const logExpiry=[500,2],dailyExpiry=[500,1];
+  const pool={query:async({sql},args)=>{
+    assert.deepEqual(args,['2026-11-19']);
+    if(sql==='DELETE FROM WalkingLog WHERE WalkDate<? LIMIT 500')return [{affectedRows:logExpiry.shift()}];
+    assert.equal(sql,'DELETE FROM WalkingDailySnapshot WHERE SnapshotDate<? LIMIT 500');
+    return [{affectedRows:dailyExpiry.shift()}];
+  }};
+  const accessPool={query:()=>{throw new Error('Cleanup must not use account inactivity as erasure consent');}};
+  assert.deepEqual(await createWalkingService({pool,accessPool,clock}).cleanup(),{removed:1003});
+  assert.equal(logExpiry.length+dailyExpiry.length,0);
 });
 
 test('daily migration is additive, constrained and identical to the database mirror', () => {

@@ -5,8 +5,6 @@ const fileRepository = require('../repositories/file.repository');
 const uploadFileService = async (file, body, userId) => {
   const { entity_type, entity_id } = body;
 
-  console.log("BODY:", body);
-  console.log("FILE:", file);
 
   if (!file) {
     throw new Error('File is required');

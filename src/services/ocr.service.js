@@ -23,8 +23,6 @@ const extractOCR = async (userId, body) => {
 };
 
 const callOpenAIVision = async (imageUrl) => {
-  console.log('Calling OpenAI Vision API with imageUrl:', imageUrl);
-
   const response = await fetch(`${OPENAI_BASE_URL}/responses`, {
     method: 'POST',
     headers: {
@@ -72,7 +70,7 @@ const callOpenAIVision = async (imageUrl) => {
   const responseBody = await response.json();
 
   if (!response.ok) {
-    console.error('OpenAI Error:', responseBody);
+    console.error('OCR provider request failed', { status: response.status });
     throw new Error('OpenAI API failed');
   }
 

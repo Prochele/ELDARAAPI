@@ -43,7 +43,11 @@ const createBillingRepository = (pool) => {
   };
   const latest = (groupId) =>
     one(
-      `SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED' ORDER BY PaidAt DESC,PurchaseID DESC LIMIT 1`,
+      `SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED'
+      ${require('./planChanges').enabled() ? `AND NOT EXISTS(SELECT 1 FROM BillingAccessReset R
+        JOIN BillingIntent I ON I.IntentID=BillingPurchase.IntentID
+        WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND I.AppliedAt<=R.ResetAt)` : ''}
+      ORDER BY PaidAt DESC,PurchaseID DESC LIMIT 1`,
       [groupId]
     );
   const applied = (id) =>
@@ -128,6 +132,9 @@ const createBillingRepository = (pool) => {
           ]
         );
         userId = u.insertId;
+        if (p.legalAcceptance) await require('../privacy/repository').recordConsent(
+          c,userId,p.legalAcceptance,`billing:${id}`
+        );
         await c.query(
           "INSERT INTO UserRoleMapping (UserID,RoleID,IsActive,CreatedOn) VALUES (?,?,1,UTC_TIMESTAMP())",
           [userId, i.PlanCode === "CT_PRO" ? 3 : 2]
@@ -237,7 +244,11 @@ const createBillingRepository = (pool) => {
         c
       );
       const [rows] = await c.query(
-        "SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED' ORDER BY PaidAt,PurchaseID",
+        `SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED'
+        ${require('./planChanges').enabled() ? `AND NOT EXISTS(SELECT 1 FROM BillingAccessReset R
+          JOIN BillingIntent I ON I.IntentID=BillingPurchase.IntentID
+          WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND I.AppliedAt<=R.ResetAt)` : ''}
+        ORDER BY PaidAt,PurchaseID`,
         [purchase.MemberGroupID]
       );
       let end = base?.BaselineEndDate;
