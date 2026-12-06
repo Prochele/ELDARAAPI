@@ -1,0 +1,35 @@
+{
+  "verifiedAt": "2026-12-06T05:02:37.228676+00:00",
+  "api": {
+    "passed": 182,
+    "failed": 0,
+    "skipped": 0,
+    "syntheticMySQL": true,
+    "logSHA256": "81818c5104260a5ed6c619fa35999f8eccf0b41b0164489a012d31bb298dcbb5"
+  },
+  "mobile": {
+    "passed": 180,
+    "suitesPassed": 25,
+    "typescriptPassed": true,
+    "eslintErrors": 0,
+    "existingWarnings": 6
+  },
+  "readOnlyLiveChecks": {
+    "billingEnabled": false,
+    "planControlsEnabled": false,
+    "googlePremiumCatalog": {
+      "active": true,
+      "duration": "P1M",
+      "indiaAvailable": true,
+      "inr799Matches": true
+    }
+  },
+  "customerAccountDataIncluded": false,
+  "productionChanged": false,
+  "realPurchaseMade": false,
+  "releaseArtifactBuilt": false,
+  "physicalPhoneValidated": false,
+  "privacyInfrastructureDeferred": true,
+  "syntheticDatabasesRemoved": true,
+  "disposableMySQLStopped": true
+}

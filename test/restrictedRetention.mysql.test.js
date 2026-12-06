@@ -38,6 +38,11 @@ test('restricted retention, recovery and incident exercise on disposable synthet
       '2026-12-05-privacy-controls.sql','2026-12-05-privacy-fulfilment.sql','2026-12-05-restricted-retention.sql'])
       await pool.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS',file),'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname,'../migrations/20261026_morning_reminders.sql'),'utf8'));
+    importSql(name,path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-06-monthly-legacy-signup.sql'));
+    const [routine]=await read("SELECT ROUTINE_DEFINITION body FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE() AND ROUTINE_NAME='sp_user_signup'");
+    assert.match(routine.body,/INTERVAL 1 MONTH/);assert.doesNotMatch(routine.body,/INTERVAL 1 YEAR/);
+    const [monthBoundary]=await read("SELECT CONVERT_TZ(DATE_ADD(CONVERT_TZ('2030-01-31 20:00:00','+00:00','+05:30'),INTERVAL 1 MONTH),'+05:30','+00:00') expiry");
+    assert.equal(monthBoundary.expiry,'2030-02-28 20:00:00');
     await pool.query(`SET FOREIGN_KEY_CHECKS=0;
       INSERT INTO UserStatusMaster(StatusID,StatusCode,StatusName,IsActive) VALUES(1,'ACTV','Active',1),(2,'INAC','Inactive',1);
       INSERT INTO UserMaster(UserID,FirstName,LastName,MobileNumber,EmailID,DOB,GenderID,StatusID,GeoMappingID,MemberGroupID)

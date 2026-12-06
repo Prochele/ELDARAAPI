@@ -46,7 +46,7 @@ const createBillingRepository = (pool) => {
       `SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED'
       ${require('./planChanges').enabled() ? `AND NOT EXISTS(SELECT 1 FROM BillingAccessReset R
         JOIN BillingIntent I ON I.IntentID=BillingPurchase.IntentID
-        WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND I.AppliedAt<=R.ResetAt)` : ''}
+        WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND R.PreservePaidAccess=0 AND I.AppliedAt<=R.ResetAt)` : ''}
       ORDER BY PaidAt DESC,PurchaseID DESC LIMIT 1`,
       [groupId]
     );
@@ -200,6 +200,7 @@ const createBillingRepository = (pool) => {
         `UPDATE MemberGroupMaster SET PlanID=?,PlanStartDate=IF(PlanEndDate>?,PlanStartDate,?),PlanEndDate=?,IsPlanActive=1,AutoRenewal=0,UpdatedBy=?,UpdatedDate=UTC_TIMESTAMP() WHERE MemberGroupID=?`,
         [i.PlanID, receipt.paidAt, receipt.paidAt, end, userId, groupId]
       );
+      if(require('./planChanges').enabled())await c.query('UPDATE BillingAccessReset SET ResumedAt=COALESCE(ResumedAt,UTC_TIMESTAMP(3)) WHERE MemberGroupID=? AND PreservePaidAccess=1',[groupId]);
       await c.query(
         `UPDATE BillingIntent SET State='APPLIED',UserID=?,MemberGroupID=?,Provider=?,AppliedAt=UTC_TIMESTAMP(3),SignupJSON=NULL WHERE IntentID=?`,
         [userId, groupId, receipt.provider, id]
@@ -247,12 +248,14 @@ const createBillingRepository = (pool) => {
         `SELECT * FROM BillingPurchase WHERE MemberGroupID=? AND State='APPLIED'
         ${require('./planChanges').enabled() ? `AND NOT EXISTS(SELECT 1 FROM BillingAccessReset R
           JOIN BillingIntent I ON I.IntentID=BillingPurchase.IntentID
-          WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND I.AppliedAt<=R.ResetAt)` : ''}
+          WHERE R.MemberGroupID=BillingPurchase.MemberGroupID AND R.PreservePaidAccess=0 AND I.AppliedAt<=R.ResetAt)` : ''}
         ORDER BY PaidAt,PurchaseID`,
         [purchase.MemberGroupID]
       );
       let end = base?.BaselineEndDate;
       for (const row of rows) end = renewalEnd(end, row.PaidAt);
+      if(require('./planChanges').enabled())await c.query(`UPDATE BillingAccessReset SET PreviousEndDate=?
+        WHERE MemberGroupID=? AND PreviousPlanID=? AND PreservePaidAccess=1 AND ResumedAt IS NULL`,[end||new Date(0),purchase.MemberGroupID,purchase.PlanID]);
       const current = await one(
         "SELECT PlanID FROM MemberGroupMaster WHERE MemberGroupID=?",
         [purchase.MemberGroupID],

@@ -9,7 +9,7 @@ const {createPrivacyRepository}=require('../src/privacy/repository');
 const {createPrivacyOperations}=require('../src/privacy/operations');
 const {signupWithConsent}=require('../src/repositories/signup.repository');
 const {createPatronWithAuthority}=require('../src/privacy/patronRegistration');
-const {changeToFree}=require('../src/billing/planChanges');
+const {changeToFree,resumePaidAccess,resumablePaidAccess}=require('../src/billing/planChanges');
 const {createBillingRepository}=require('../src/billing/repository');
 const socket=process.env.PRIVACY_TEST_SOCKET;
 
@@ -45,6 +45,8 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
     await pool.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-03-india-billing.sql'),'utf8'));
     const migration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-05-privacy-controls.sql'),'utf8');
     await pool.query(migration);await pool.query(migration);
+    const resumeMigration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-06-resumable-paid-access.sql'),'utf8');
+    await pool.query(resumeMigration);await pool.query(resumeMigration);
     const r=createPrivacyRepository(pool),ops=createPrivacyOperations(pool);
     const consent=d.consent({termsVersion:d.POLICY_VERSION,privacyVersion:d.POLICY_VERSION,termsAccepted:true,coreProcessingAccepted:true},new Date('2026-12-05T00:00:00Z'));
     const profile={firstName:'New',lastName:'User',mobileNumber:'9000000003',emailId:'new@example.invalid',genderId:1,dob:'1990-01-01',countryId:1,provinceId:1,districtId:1,cityId:1,areaId:1,planId:1,legalAcceptance:consent};
@@ -111,7 +113,7 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
       assert.equal((await read('SELECT COUNT(*) n FROM PrivacyConsent WHERE UserID=?',[paid.UserID]))[0].n,1);
       assert.equal((await read('SELECT COUNT(*) n FROM BillingPurchase WHERE IntentID=?',[id]))[0].n,1);
     });
-    await t.test('free downgrade checks the fresh snapshot and old grants cannot reappear after refunds',async()=>{
+    await t.test('paid to free to paid restores remaining time without a payment, while refunds and expiry remain authoritative',async()=>{
       const billing=createBillingRepository(pool);
       const purchase=async suffix=>{
         const id=randomUUID();await billing.createIntent({id,secret:'test',accountId:'a'.repeat(64),userId:1,groupId:1,plan:{PlanID:3,PlanCode:'PREMIUM'},product:{productId:'premium',basePlanId:'monthly'},amount:79900});
@@ -123,15 +125,29 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
       assert.equal((await read('SELECT PlanID FROM MemberGroupMaster WHERE MemberGroupID=1'))[0].PlanID,3);
       await changeToFree(pool,1,1,{noticeVersion:d.POLICY_VERSION,planCode:'PREMIUM',planEndDate:snapshot.PlanEndDate});
       assert.equal((await read('SELECT PlanID FROM MemberGroupMaster WHERE MemberGroupID=1'))[0].PlanID,1);
-      assert.equal(await billing.latest(1),undefined);
+      assert.equal((await billing.latest(1)).PurchaseID,original.PurchaseID);
+      const preserved=await resumablePaidAccess(pool,1);assert.equal(preserved.planId,3);assert.equal(preserved.expiresAt,snapshot.PlanEndDate.toISOString());
       await assert.rejects(require('../src/billing/access').assertPaidFamilyWrite(pool,{UserID:1,RoleCode:'PTA'},2),e=>e.status===402);
       await require('../src/billing/access').assertPaidFamilyWrite(pool,{UserID:1,RoleCode:'PTA'},1);
-      const newer=await purchase('new');
+      const resumed=await Promise.all([resumePaidAccess(pool,1,3),resumePaidAccess(pool,1,3)]);
+      assert.ok(resumed.some(r=>r.existing));
+      assert.equal((await read('SELECT PlanEndDate FROM MemberGroupMaster WHERE MemberGroupID=1'))[0].PlanEndDate.toISOString(),snapshot.PlanEndDate.toISOString());
+      assert.equal((await read('SELECT COUNT(*) n FROM BillingPurchase WHERE MemberGroupID=1'))[0].n,1);
+      assert.equal((await read('SELECT COUNT(*) n FROM PlanChangeEvent'))[0].n,2);
+      await changeToFree(pool,1,1,{noticeVersion:d.POLICY_VERSION,planCode:'PREMIUM',planEndDate:snapshot.PlanEndDate});
+      await assert.rejects(resumePaidAccess(pool,2,3),e=>e.status===403);
+      await assert.rejects(resumePaidAccess(pool,1,99),e=>e.status===409);
       const [oldPurchase]=await read('SELECT * FROM BillingPurchase WHERE PurchaseID=?',[original.PurchaseID]);
       await billing.revoke(oldPurchase);
-      const [group]=await read('SELECT PlanEndDate FROM MemberGroupMaster WHERE MemberGroupID=1');
-      assert.equal(group.PlanEndDate.toISOString(),newer.AccessEnd.toISOString());
-      assert.equal((await read('SELECT COUNT(*) n FROM PlanChangeEvent'))[0].n,1);
+      const afterRefund=await resumablePaidAccess(pool,1);
+      assert.equal(afterRefund.expiresAt,'2030-01-01T00:00:00.000Z');
+      await pool.query('UPDATE BillingAccessReset SET PreviousEndDate=UTC_TIMESTAMP()-INTERVAL 1 DAY WHERE MemberGroupID=1');
+      assert.equal(await resumablePaidAccess(pool,1),null);
+      await assert.rejects(resumePaidAccess(pool,1,3),e=>e.status===409);
+      assert.equal((await read('SELECT PlanID FROM MemberGroupMaster WHERE MemberGroupID=1'))[0].PlanID,1);
+      // Historical explicit forfeiture is not silently converted by the additive migration.
+      await pool.query('UPDATE BillingAccessReset SET PreservePaidAccess=0 WHERE MemberGroupID=1');
+      assert.equal(await resumablePaidAccess(pool,1),null);
       assert.equal((await read('SELECT ValueText FROM ReminderSentinel'))[0].ValueText,'Existing reminder unchanged');
     });
   }finally{

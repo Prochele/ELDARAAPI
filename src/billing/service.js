@@ -62,6 +62,10 @@ const createBillingService = ({
           "Only the appropriate ELDARA account owner can purchase or renew this plan",
           403
         );
+      if(require('./planChanges').enabled()){
+        const preserved=await require('./planChanges').resumablePaidAccess({query:(...args)=>r.query(...args)},userId);
+        if(preserved?.planId===Number(plan.PlanID))d.fail('You already have remaining paid time for this plan. Resume it from Change Plan without paying again.',409);
+      }
       groupId = account.MemberGroupID;
       accountId = account.AccountID || d.hash(`eldara-group:${groupId}`);
       if (

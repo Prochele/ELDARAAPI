@@ -4,7 +4,9 @@ const planRepository = require('../repositories/plan.repository');
 
 const getProfile = async (userId) => {
   const profile = await accountRepository.getProfile(userId);
-  return profile ? require('../billing/domain').planStatus(profile) : null;
+  if(!profile)return null;
+  if(require('../billing/planChanges').enabled())profile.resumablePaidPlan=await require('../billing/planChanges').resumablePaidAccess(require('../config/db'),userId);
+  return require('../billing/domain').planStatus(profile);
 };
 
 const updateEmail = async (userId, emailId) => {
