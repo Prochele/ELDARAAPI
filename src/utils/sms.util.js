@@ -74,7 +74,7 @@ exports.sendOtpSms = async (mobileNumber, otp) => {
     console.log('SMS accepted by AWS SNS:', response.MessageId);
     return response;
   } catch (error) {
-    console.error('SMS sending failed', require('./logger.util').safeError(error));
+    require('./logger.util').error('SMS sending failed', require('./logger.util').safeError(error));
     throw error;
   }
 };

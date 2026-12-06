@@ -34,5 +34,5 @@ test('stateless OCR opts out of response storage and keeps prescription extracti
     output:[{content:[{text:'Synthetic sensitive prescription text: not JSON'}]}],
   })}));
   await assert.rejects(()=>extractOCR('synthetic-subject',{imageUrl:'https://files.example.invalid/synthetic-prescription'}),/OCR parsing failed/);
-  assert.deepEqual(logs,[['OCR parsing failed',{code:'INVALID_OCR_RESPONSE'}]]);
+  assert.deepEqual(logs,[['[ERROR] OCR parsing failed',{code:'INVALID_OCR_RESPONSE'}]]);
 });

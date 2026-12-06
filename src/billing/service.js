@@ -288,7 +288,7 @@ const createBillingService = ({
         [id]
       );
     } catch {
-      console.error("Billing acknowledgement pending", id);
+      require('../utils/logger.util').error("Billing acknowledgement pending", id);
     }
     return result;
   };

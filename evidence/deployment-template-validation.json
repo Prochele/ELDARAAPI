@@ -1,0 +1,7 @@
+{
+  "checkedDate": "2026-12-06",
+  "templateValidated": false,
+  "providerErrorClass": "AccessDenied",
+  "resourcesCreated": false,
+  "followUp": "ValidateTemplate and change-set review using an authorised deployment identity; no expanded access was requested or granted."
+}

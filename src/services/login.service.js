@@ -61,7 +61,7 @@ exports.generateLoginOtp = async (mobileNumber) => {
         await emailUtil.sendOtpEmail(email, otp, expiry);
 
     } catch (error) {
-        console.error('OTP email delivery failed', require('../utils/logger.util').safeError(error));
+        require('../utils/logger.util').error('OTP email delivery failed', require('../utils/logger.util').safeError(error));
     }
 
     return {

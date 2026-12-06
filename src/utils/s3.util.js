@@ -40,7 +40,10 @@ const uploadToS3 = async (file, entityType, entityId) => {
   };
 };
 
-const getSignedFileUrl = async (s3Key) => {
+const getSignedFileUrl = async (s3Key, {fileId,medicineId,patronId} = {}) => {
+  if(process.env.RESTRICTED_RETENTION_ENABLED==='true'){
+    await require('../privacy/fileVisibility').requireVisibleFile(require('../config/db'),s3Key,{fileId,medicineId,patronId});
+  }
   const command = new GetObjectCommand({
     Bucket: process.env.AWS_BUCKET,
     Key: s3Key,

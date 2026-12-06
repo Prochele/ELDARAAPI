@@ -77,3 +77,10 @@ Continue local engineering and evidence collection while the current Play submis
 ## Final continuation checks
 
 The Grievance Officer disclosure is owner-approved and synchronised across local app/API/website notices. OCR now uses `store:false`, with provider retention limitations documented. Remaining active authentication/care/provider logs were redacted; mobile debug output no longer includes values or Error objects. Mobile: 176 tests across 25 suites passed, TypeScript passed; all modified source files had zero ESLint errors (61 warnings remain). API: 161 tests passed with all disposable MySQL suites enabled, plus post-change IST calendar-year boundary checks. No production migration or erasure occurred.
+
+
+## 6 December continuation
+
+The earlier retention/recovery gaps above are historical findings. Restricted capture/expiry, selected correction versions, durable encrypted request receipts/internal-event outbox, separate Indian protected-store worker, operator holds/session containment and privacy-aware SQL restore are now prepared. See RETENTION_COVERAGE.md and RESTRICTED_RETENTION_DEPLOYMENT.md for exact coverage and deployment limits. Actual encrypted synthetic S3 write/read/erase passed without customer-file access or bucket changes; its receipt is committed under evidence/.
+
+CloudFormation ValidateTemplate was denied by the existing AWS identity (AccessDenied); no resource was created. OpenAI and Firebase account tabs returned blank page content, so account-specific contracts/settings could not be verified. Android device listing succeeded but found no attached physical phone. These are concrete remaining evidence/access limits, not a generic lack of company authorisation. No production migration, release build, app install or publication occurred.

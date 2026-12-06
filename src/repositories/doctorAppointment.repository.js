@@ -43,10 +43,8 @@ exports.getDoctorAppointments = async (PatronId) => {
 };
 
 exports.addFeedback = async (DoctorAppointmentId, Feedback) => {
-    const [rows] = await db.query(
-        `CALL USP_AddDoctorAppointmentFeedback(?,?)`,
-        [DoctorAppointmentId, Feedback]
-    );
+    const [rows] = await require('../privacy/retainedVersion').retainedVersion(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[DoctorAppointmentId],
+        mutate:connection=>connection.query('CALL USP_AddDoctorAppointmentFeedback(?,?)',[DoctorAppointmentId,Feedback])});
 
     return rows[0][0];
 };
@@ -67,10 +65,8 @@ exports.getDoctorAppointmentById = async (DoctorAppointmentId) => {
 };
 
 exports.deleteDoctorAppointment = async (DoctorAppointmentId) => {
-    const [rows] = await db.query(
-        `CALL USP_DeleteDoctorAppointment(?)`,
-        [DoctorAppointmentId]
-    );
+    const [rows] = await require('../privacy/restrictedRetention').journalPatch(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[DoctorAppointmentId],
+        mutate:connection=>connection.query('CALL USP_DeleteDoctorAppointment(?)',[DoctorAppointmentId])});
 
     return rows[0][0];
 };

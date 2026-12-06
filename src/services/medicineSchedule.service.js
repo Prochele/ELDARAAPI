@@ -53,9 +53,9 @@ const getMedicineSchedule = async (patronId) => {
       // Handle image retrieval if a key exists
       if (item.ImageKey) {
         try {
-          imageUrl = await getSignedFileUrl(item.ImageKey);
+          imageUrl = await getSignedFileUrl(item.ImageKey,{fileId:item.FileId,medicineId:item.MedicineId,patronId});
         } catch (e) {
-          console.error('Medicine file link unavailable', require('../utils/logger.util').safeError(e));
+          require('../utils/logger.util').error('Medicine file link unavailable', require('../utils/logger.util').safeError(e));
         }
       } else if (item.FileId) {
         // Fallback for direct API file viewing if used

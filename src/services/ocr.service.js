@@ -73,7 +73,7 @@ const callOpenAIVision = async (imageUrl) => {
   const responseBody = await response.json();
 
   if (!response.ok) {
-    console.error('OCR provider request failed', { status: response.status });
+    require('../utils/logger.util').error('OCR provider request failed', { status: response.status });
     throw new Error('OpenAI API failed');
   }
 
@@ -111,7 +111,7 @@ const parseOCRResponse = (aiResponse) => {
     };
 
   } catch (err) {
-    console.error('OCR parsing failed', { code: 'INVALID_OCR_RESPONSE' });
+    require('../utils/logger.util').error('OCR parsing failed', { code: 'INVALID_OCR_RESPONSE' });
     throw new Error('OCR parsing failed');
   }
 };

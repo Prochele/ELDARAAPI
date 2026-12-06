@@ -1,4 +1,6 @@
 const v = require('../utils/careWorkflow');
+const {retainedDelete}=require('../privacy/restrictedRetention');
+const {retainedVersion}=require('../privacy/retainedVersion');
 const assignmentSelect = `SELECT A.ID id,A.PTAID ptaId,A.PatronID patronId,A.CaretakerID caretakerId,
  A.State state,A.Kind kind,A.WorkType workType,A.FromDate fromDate,A.ToDate toDate,
  A.Weekdays weekdays,A.FromMinute fromMinute,A.ToMinute toMinute,A.Notes notes,
@@ -59,6 +61,7 @@ const createCareWorkflow = (pool) => {
     const db = await pool.getConnection();
     try {
       await db.beginTransaction();
+      if(process.env.RESTRICTED_RETENTION_ENABLED==='true')await q(db,'SELECT ID FROM RetentionMutex WHERE ID=1 FOR UPDATE');
       const result = await work(db);
       await db.commit();
       return result;
@@ -281,13 +284,13 @@ const createCareWorkflow = (pool) => {
             'These working hours or unavailable dates conflict with a confirmed assignment. Resolve that assignment first.',
             409
           );
-        await q(
-          db,
+        await retainedVersion(pool,{connection:db,table:'CareWorkPreferences',where:'CaretakerID=?',args:[user.UserID],mutate:connection=>q(
+          connection,
           'INSERT INTO CareWorkPreferences(CaretakerID,Accepting,WorkType) VALUES(?,?,?) ON DUPLICATE KEY UPDATE Accepting=VALUES(Accepting),WorkType=VALUES(WorkType),UpdatedAt=UTC_TIMESTAMP()',
           [user.UserID, body.accepting, body.workType]
-        );
-        await q(db, 'DELETE FROM CareAvailability WHERE CaretakerID=?', [user.UserID]);
-        await q(db, 'DELETE FROM CareLeave WHERE CaretakerID=?', [user.UserID]);
+        )});
+        await retainedDelete(pool,{connection:db,table:'CareAvailability',where:'CaretakerID=?',args:[user.UserID]});
+        await retainedDelete(pool,{connection:db,table:'CareLeave',where:'CaretakerID=?',args:[user.UserID]});
         for (const s of slots)
           await q(
             db,
@@ -450,7 +453,7 @@ const createCareWorkflow = (pool) => {
             other,
           ]);
         else
-          await q(db, 'DELETE FROM CareBlock WHERE OwnerID=? AND OtherID=?', [user.UserID, other]);
+          await retainedDelete(pool,{connection:db,table:'CareBlock',where:'OwnerID=? AND OtherID=?',args:[user.UserID,other]});
         return { saved: true };
       });
     },
@@ -625,12 +628,12 @@ const createCareWorkflow = (pool) => {
           !(a.state === 'ended' || (a.toDate && a.toDate < v.indiaDate()))
         )
           v.fail('Review is available only after a confirmed assignment ends', 403);
-        await q(
-          db,
+        await retainedVersion(pool,{connection:db,table:'CareReview',where:'AssignmentID=?',args:[a.id],mutate:connection=>q(
+          connection,
           `INSERT INTO CareReview(AssignmentID,Rating,Feedback) VALUES(?,?,?)
          ON DUPLICATE KEY UPDATE Rating=VALUES(Rating),Feedback=VALUES(Feedback),UpdatedAt=UTC_TIMESTAMP()`,
           [a.id, rating, feedback]
-        );
+        )});
         await notice(db, a.caretakerId, 'reviews', a.id);
         return { saved: true };
       });
@@ -641,11 +644,11 @@ const createCareWorkflow = (pool) => {
         a = await assignment(pool, user, id);
       if (Number(a.caretakerId) !== user.UserID) v.fail('Not your review', 403);
       return tx(async (db) => {
-        const result = await q(
-          db,
+        const result = await retainedVersion(pool,{connection:db,table:'CareReview',where:'AssignmentID=?',args:[a.id],mutate:connection=>q(
+          connection,
           'UPDATE CareReview SET Reply=?,RepliedAt=UTC_TIMESTAMP() WHERE AssignmentID=?',
           [reply, a.id]
-        );
+        )});
         if (!result.affectedRows) v.fail('Review not found', 404);
         await notice(db, a.ptaId, 'reviews', a.id);
         return { saved: true };

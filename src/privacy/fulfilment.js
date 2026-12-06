@@ -3,6 +3,8 @@
 const {randomUUID,createHash}=require('node:crypto');
 const d=require('./domain');
 const {enforceRetentionFloor}=require('./retentionPolicy');
+const {evidence,context,sqlDate}=require('./restrictedRetention');
+const {cryptoFromEnvironment}=require('./retentionCrypto');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const scopes={
   ERASE_PERSONAL_WALKING:{type:'DELETION',erase:true,steps:[
@@ -26,6 +28,7 @@ const scopes={
   WITHDRAW_OPTIONAL_ANALYTICS:{type:'WITHDRAWAL',steps:[]},
   REDACT_ACCOUNT_IDENTITY:{type:'DELETION',erase:true,steps:[]},
   ERASE_OWNED_FILES:{type:'DELETION',erase:true,steps:[['filestorage',"entity_type='pta' AND entity_id=?"]]},
+  ERASE_RESTRICTED_COPIES:{type:'DELETION',erase:true,steps:[['RetentionArchive','SubjectID=?']]},
 };
 const requireScope=scope=>{if(!Object.hasOwn(scopes,scope))d.fail('Choose a supported fulfilment scope.');return scopes[scope];};
 const decode=value=>typeof value==='string'?JSON.parse(value):value;
@@ -81,6 +84,8 @@ const createPrivacyFulfilment=(pool,{eraseOwnedObjects}={})=>{
     }catch(error){await c.rollback();throw error;}finally{c.release();}
   };
   const execute=(id,input)=>transaction(async c=>{
+    const restricted=process.env.RESTRICTED_RETENTION_ENABLED==='true';
+    if(restricted)await q(c,'SELECT ID FROM RetentionMutex WHERE ID=1 FOR UPDATE');
     if(input.executionApproved!==true)d.fail('Explicit execution authorisation is required.',403);
     if(typeof input.actor!=='string'||input.actor.trim().length<3||input.actor.length>100)d.fail('Identify the authorised operator.');
     d.clientKey(input.clientKey);
@@ -101,6 +106,13 @@ const createPrivacyFulfilment=(pool,{eraseOwnedObjects}={})=>{
         !Number.isFinite(Date.parse(review.eraseNotBefore))||Date.parse(review.eraseNotBefore)>Date.now())
         d.fail('A recorded retention review and an elapsed permitted-erasure date are required.',409);
       enforceRetentionFloor(review);
+      if(restricted){
+        if(await require('./retentionMaintenance').held(c,item.UserID,'CARE',Date.now()))
+          d.fail('A recorded restricted-retention hold blocks this erasure.',409);
+        const [copies]=await q(c,'SELECT COUNT(*) n FROM RetentionArchive WHERE SubjectID=? AND RetainUntil>UTC_TIMESTAMP(3)',[item.UserID]);
+        const [objects]=await q(c,'SELECT COUNT(*) n FROM RetainedObject WHERE SubjectID=? AND PurgedAt IS NULL AND RetainUntil>UTC_TIMESTAMP(3)',[item.UserID]);
+        if(Number(copies.n)||Number(objects.n))d.fail('Restricted copies have not completed their recorded minimum retention.',409);
+      }
     }
     const plan=await inventory(c,item,input.scope,true);
     if(plan.planHash!==input.planHash)d.fail('Records changed after preview. Review a fresh preview before execution.',409);
@@ -143,6 +155,9 @@ const createPrivacyFulfilment=(pool,{eraseOwnedObjects}={})=>{
       if(!check||Number(check.StatusID)===1||['MobileNumber','EmailID','DOB','GenderID','GeoMappingID'].some(key=>check[key]!=null))
         d.fail('Identity redaction verification failed. Changes were rolled back.',409);
       counts.push({table:'UserMaster',redacted:1});
+      if(restricted&&decision.processingPurposeEnded===true)await q(c,`INSERT INTO PrivacyProcessingEnd(SubjectID,PurposeEndedAt,EvidenceReference)
+        VALUES(?,UTC_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE PurposeEndedAt=UTC_TIMESTAMP(3),EvidenceReference=VALUES(EvidenceReference),ReopenedAt=NULL`,
+        [item.UserID,input.processingStoppedEvidence]);
     }
     for(const [table,where]of spec.steps){
       const result=await q(c,`DELETE FROM \`${table}\` WHERE ${where}`,[item.UserID]);
@@ -151,6 +166,7 @@ const createPrivacyFulfilment=(pool,{eraseOwnedObjects}={})=>{
     const verification=await inventory(c,item,input.scope,true);
     if(verification.counts.some(row=>row.rows!==0))d.fail('Post-execution verification failed. Database changes were rolled back.',409);
     const executionId=randomUUID();
+    if(restricted)await evidence(c,{crypto:cryptoFromEnvironment(process.env,'SECURITY_KEYRING_JSON'),now:Date.now()},'SCOPE_ERASE',item.UserID,{scope:input.scope,subjectId:Number(item.UserID)});
     const result={scope:input.scope,counts,verifiedDatabaseScope:true,requestCompleted:false,
       executedAt:new Date().toISOString(),remaining:'Device-local/OS data, shared records, files, backups, provider copies and any unselected categories still require reviewed fulfilment. This does not certify whole-account erasure.'};
     await q(c,'INSERT INTO PrivacyFulfilment(ExecutionID,RequestID,UserID,Scope,ClientKey,PlanHash,Actor,ResultJSON,ExecutedAt) VALUES(?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))',

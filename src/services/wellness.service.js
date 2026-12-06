@@ -1,4 +1,5 @@
 const v = require('../utils/wellness');
+const {retainedDelete}=require('../privacy/restrictedRetention');
 
 const checkColumns = `ID id,PatronID patronId,CheckInDate date,Feeling feeling,SleepMinutes sleepMinutes,
  SleepQuality sleepQuality,Mood mood,PainLevel painLevel,PainLocation painLocation,Notes notes,
@@ -56,7 +57,9 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
   };
   const tx = async (work) => {
     const db = await pool.getConnection();
-    try { await db.beginTransaction(); const result = await work(db); await db.commit(); return result; }
+    try { await db.beginTransaction();
+      if(process.env.RESTRICTED_RETENTION_ENABLED==='true')await q(db,'SELECT ID FROM RetentionMutex WHERE ID=1 FOR UPDATE');
+      const result = await work(db); await db.commit(); return result; }
     catch (e) { await db.rollback(); throw e; }
     finally { db.release(); }
   };
@@ -119,16 +122,16 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
         if (Number(old.version) !== b.version) v.fail('Someone updated this check-in. Reload it before editing again.', 409);
         await q(db, `INSERT INTO WellnessCheckInEdit(CheckInID,ChangedByID,ChangedAt,PreviousVersion,Snapshot)
           VALUES(?,?,?,?,?)`, [old.id,user.UserID,w.now,old.version,JSON.stringify(old)]);
-        await q(db, `UPDATE WellnessCheckIn SET Feeling=?,SleepMinutes=?,SleepQuality=?,Mood=?,PainLevel=?,
+        await require('../privacy/retainedVersion').retainedVersion(pool,{table:'WellnessCheckIn',where:'ID=? AND PatronID=?',args:[old.id,patron.id],connection:db,mutate:connection=>q(connection, `UPDATE WellnessCheckIn SET Feeling=?,SleepMinutes=?,SleepQuality=?,Mood=?,PainLevel=?,
           PainLocation=?,Notes=?,UpdatedByID=?,UpdatedAt=?,Version=Version+1 WHERE ID=? AND PatronID=?`,
-        [b.feeling,b.sleepMinutes,b.sleepQuality,b.mood,b.painLevel,b.painLocation,b.notes,user.UserID,w.now,old.id,patron.id]);
+        [b.feeling,b.sleepMinutes,b.sleepQuality,b.mood,b.painLevel,b.painLocation,b.notes,user.UserID,w.now,old.id,patron.id])},{now:clock().getTime()});
         return { id: Number(old.id), message: 'Check-in updated.' };
       });
     },
     async remove(user, patronId, id, body) {
       const patron = await writable(user, patronId), expected = v.version(body), w = window();
-      const result = await q(pool, `DELETE FROM WellnessCheckIn WHERE ID=? AND PatronID=? AND Version=?
-        AND CheckInDate BETWEEN ? AND ?`, [v.number(id),patron.id,expected,w.oldestDate,w.today]);
+      const [result] = await retainedDelete(pool,{table:'WellnessCheckIn',where:'ID=? AND PatronID=? AND Version=? AND CheckInDate BETWEEN ? AND ?',
+        args:[v.number(id),patron.id,expected,w.oldestDate,w.today]},{now:clock().getTime()});
       if (!result.affectedRows) v.fail('This check-in changed or was deleted. Reload the page.', 409);
       return { deleted: true };
     },
@@ -141,20 +144,20 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
     },
     async updateRequest(user, patronId, id, body) {
       const patron = await writable(user, patronId), b = v.requestUpdate(body), w = window();
-      const result = await q(pool, `UPDATE WellnessAssistance SET State=?,UpdatedByID=?,UpdatedAt=?,ResolvedAt=?,
+      const result = await require('../privacy/retainedVersion').retainedVersion(pool,{table:'WellnessAssistance',where:'ID=? AND PatronID=?',args:[v.number(id),patron.id],mutate:db=>q(db, `UPDATE WellnessAssistance SET State=?,UpdatedByID=?,UpdatedAt=?,ResolvedAt=?,
         Version=Version+1 WHERE ID=? AND PatronID=? AND Version=? AND State<>'resolved'`,
-      [b.state,user.UserID,w.now,b.state === 'resolved' ? w.now : null,v.number(id),patron.id,b.version]);
+      [b.state,user.UserID,w.now,b.state === 'resolved' ? w.now : null,v.number(id),patron.id,b.version])},{now:clock().getTime()});
       if (!result.affectedRows) v.fail('This request changed or was resolved. Reload the page.', 409);
       return { updated: true };
     },
     async cleanup() {
       const w = window(); let checkIns = 0, assistance = 0;
-      for (const [sql, args, key] of [
-        ['DELETE FROM WellnessCheckIn WHERE CheckInDate<? LIMIT 500', [w.oldestDate], 'checkIns'],
-        ["DELETE FROM WellnessAssistance WHERE State='resolved' AND ResolvedAt<? LIMIT 500", [w.resolvedCutoff], 'assistance'],
+      for (const [table, where, args, key] of [
+        ['WellnessCheckIn','CheckInDate<?', [w.oldestDate], 'checkIns'],
+        ['WellnessAssistance',"State='resolved' AND ResolvedAt<?", [w.resolvedCutoff], 'assistance'],
       ]) {
         for (let i = 0; i < 100; i++) {
-          const result = await q(pool, sql, args);
+          const [result] = await retainedDelete(pool,{table,where,args},{now:clock().getTime()});
           if (key === 'checkIns') checkIns += result.affectedRows; else assistance += result.affectedRows;
           if (result.affectedRows < 500) break;
         }

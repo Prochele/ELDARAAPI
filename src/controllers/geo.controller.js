@@ -37,7 +37,7 @@ const getCountryCode = async (req, res) => {
 
     } catch (error) {
 
-        console.error('Geography lookup failed', require('../utils/logger.util').safeError(error));
+        require('../utils/logger.util').error('Geography lookup failed', require('../utils/logger.util').safeError(error));
 
         return res.status(500).json({
             success: false,

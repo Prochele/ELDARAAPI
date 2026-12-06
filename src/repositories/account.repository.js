@@ -49,18 +49,14 @@ const getProfile = async (userId) => {
 };
 
 const updateEmail = async (userId, emailId) => {
-  const [rows] = await db.query('CALL sp_update_account_email(?, ?)', [
-    userId,
-    emailId,
-  ]);
+  const [rows] = await require('../privacy/retainedVersion').retainedVersion(db,{table:'UserMaster',where:'UserID=?',args:[userId],
+    mutate:connection=>connection.query('CALL sp_update_account_email(?, ?)',[userId,emailId])});
   return rows[0][0];
 };
 
 const updatePhone = async (userId, mobileNumber) => {
-  const [rows] = await db.query('CALL sp_update_account_phone(?, ?)', [
-    userId,
-    mobileNumber,
-  ]);
+  const [rows] = await require('../privacy/retainedVersion').retainedVersion(db,{table:'UserMaster',where:'UserID=?',args:[userId],
+    mutate:connection=>connection.query('CALL sp_update_account_phone(?, ?)',[userId,mobileNumber])});
   return rows[0][0];
 };
 
@@ -152,7 +148,8 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
 };
 
 const removeAccount = async (userId) => {
-  const [rows] = await db.query('CALL sp_remove_account(?)', [userId]);
+  const [rows] = await require('../privacy/restrictedRetention').journalPatch(db,{table:'UserMaster',where:'UserID=?',args:[userId],
+    mutate:connection=>connection.query('CALL sp_remove_account(?)',[userId])});
   return rows[0][0];
 };
 

@@ -48,7 +48,7 @@ const startScheduler = () => {
       }
 
     } catch (err) {
-      console.error('Medicine scheduler failed', require('../utils/logger.util').safeError(err));
+      require('../utils/logger.util').error('Medicine scheduler failed', require('../utils/logger.util').safeError(err));
     }
   });
 

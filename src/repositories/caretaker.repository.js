@@ -35,13 +35,13 @@ const assignCaretaker = async ({ ptaUserId, patronId, caretakerCode }) => {
 };
 
 const rateCaretaker = async ({ ptaUserId, patronId, caretakerId, rating, comments }) => {
-  const [rows] = await db.query(`CALL sp_rate_caretaker(?, ?, ?, ?, ?)`, [
+  const [rows] = await require('../privacy/retainedVersion').retainedVersion(db,{table:'CaretakerRating',where:'PatronId=? AND CaretakerId=?',args:[patronId,caretakerId],mutate:connection=>connection.query(`CALL sp_rate_caretaker(?, ?, ?, ?, ?)`, [
     ptaUserId,
     patronId,
     caretakerId,
     rating,
     comments || null,
-  ]);
+  ])});
   const result = rows[0]?.[0] || {};
 
   return {

@@ -1,4 +1,5 @@
 const v = require('../utils/walking');
+const {retainedDelete}=require('../privacy/restrictedRetention');
 const { fail, number } = require('../utils/careWorkflow');
 const columns = `ID id,ClientID clientId,WalkDate date,Steps steps,DistanceMeters distanceMeters,
   ActiveSeconds activeSeconds,Source source,DistanceSource distanceSource,CreatedAt createdAt`;
@@ -76,8 +77,8 @@ const createWalkingService = ({ pool, accessPool = pool, clock = () => new Date(
             [person.id,b.dailySteps,b.weeklySteps,b.strideCm,w.now]);
         } catch (e) { if (e.code === 'ER_DUP_ENTRY') fail('Your goals changed. Reload before saving again.', 409); throw e; }
       } else {
-        const r = await q(pool, `UPDATE WalkingGoal SET DailySteps=?,WeeklySteps=?,StrideCm=?,UpdatedAt=?,Version=Version+1
-          WHERE UserID=? AND Version=?`, [b.dailySteps,b.weeklySteps,b.strideCm,w.now,person.id,b.version]);
+        const r = await require('../privacy/retainedVersion').retainedVersion(pool,{table:'WalkingGoal',where:'UserID=? AND Version=?',args:[person.id,b.version],mutate:db=>q(db, `UPDATE WalkingGoal SET DailySteps=?,WeeklySteps=?,StrideCm=?,UpdatedAt=?,Version=Version+1
+          WHERE UserID=? AND Version=?`, [b.dailySteps,b.weeklySteps,b.strideCm,w.now,person.id,b.version])},{now:clock().getTime()});
         if (!r.affectedRows) fail('Your goals changed. Reload before saving again.', 409);
       }
       return goals(person.id);
@@ -107,19 +108,19 @@ const createWalkingService = ({ pool, accessPool = pool, clock = () => new Date(
     },
     async remove(user, id) {
       const person = await owner(user), w = v.window(clock());
-      const r = await q(pool, `DELETE FROM WalkingLog WHERE ID=? AND UserID=? AND WalkDate BETWEEN ? AND ?`,
-        [number(id),person.id,w.oldestDate,w.today]);
+      const [r] = await retainedDelete(pool,{table:'WalkingLog',where:'ID=? AND UserID=? AND WalkDate BETWEEN ? AND ?',
+        args:[number(id),person.id,w.oldestDate,w.today]},{now:clock().getTime()});
       if (!r.affectedRows) fail('This walk was deleted or is outside your seven-day history.', 404);
       return { deleted: true };
     },
     async cleanup() {
       const w = v.window(clock()); let removed = 0;
       for (let batch=0;batch<100;batch++) {
-        const r = await q(pool, 'DELETE FROM WalkingLog WHERE WalkDate<? LIMIT 500', [w.oldestDate]);
+        const [r] = await retainedDelete(pool,{table:'WalkingLog',where:'WalkDate<?',args:[w.oldestDate]},{now:clock().getTime()});
         removed += r.affectedRows; if (r.affectedRows < 500) break;
       }
       for (let batch=0;batch<100;batch++) {
-        const r = await q(pool, 'DELETE FROM WalkingDailySnapshot WHERE SnapshotDate<? LIMIT 500', [w.oldestDate]);
+        const [r] = await retainedDelete(pool,{table:'WalkingDailySnapshot',where:'SnapshotDate<?',args:[w.oldestDate]},{now:clock().getTime()});
         removed += r.affectedRows; if (r.affectedRows < 500) break;
       }
       // Deactivation is reversible. Reviewed erasure is separate from normal expiry.

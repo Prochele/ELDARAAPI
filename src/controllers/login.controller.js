@@ -11,7 +11,7 @@ exports.generateOtp = async (req, res) => {
         return res.status(response.success ? 200 : 400).json(response);
 
     } catch (error) {
-        console.error('Generate login OTP failed', require('../utils/logger.util').safeError(error));
+        require('../utils/logger.util').error('Generate login OTP failed', require('../utils/logger.util').safeError(error));
         return res.status(500).json({
             success: false,
             message: 'Internal server error'
@@ -28,7 +28,7 @@ exports.verifyOtp = async (req, res) => {
         return res.status(response.success ? 200 : 400).json(response);
 
     } catch (error) {
-        console.error('Verify login OTP failed', require('../utils/logger.util').safeError(error));
+        require('../utils/logger.util').error('Verify login OTP failed', require('../utils/logger.util').safeError(error));
         return res.status(500).json({
             success: false,
             message: 'Internal server error'

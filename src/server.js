@@ -26,6 +26,8 @@ const { startScheduler } = require('./services/scheduler.service');
 
 (async () => {
   try {
+    const privacyRuntime=await require('./privacy/runtime').startPrivacyRuntime(require('./config/db'),app.locals.securityAudit);
+    app.locals.privacyRuntime=privacyRuntime;
     // start background jobs
     startScheduler();
     require('./billing/worker').startBillingWorker();
@@ -42,6 +44,6 @@ const { startScheduler } = require('./services/scheduler.service');
     });
 
   } catch (err) {
-    console.error('Startup failed', require('./utils/logger.util').safeError(err));
+    require('./utils/logger.util').error('Startup failed', require('./utils/logger.util').safeError(err));
   }
 })();

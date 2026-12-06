@@ -32,7 +32,8 @@ const getFileById = async (fileId) => {
 const deleteFile = async (fileId, userId) => {
   const query = `CALL sp_delete_file(?, ?)`;
 
-  const [rows] = await db.execute(query, [fileId, userId]);
+  const [rows] = await require('../privacy/restrictedRetention').journalPatch(db,{table:'filestorage',where:'file_id=?',args:[fileId],
+    mutate:connection=>connection.execute(query,[fileId,userId])});
 
   return rows[0][0]; 
   // { success, message }

@@ -12,10 +12,8 @@ const getMedicineSchedule = async (patronId) => {
 
 const deleteMedicine = async (medicineId, userId) => {
 
-  const [rows] = await db.query(
-    'CALL USP_DeleteMedicine(?)',
-    [medicineId]
-  );
+  const [rows] = await require('../privacy/restrictedRetention').journalPatch(db,{table:'MedicineMaster',where:'MedicineId=?',args:[medicineId],
+    mutate:connection=>connection.query('CALL USP_DeleteMedicine(?)',[medicineId])});
 
   return rows;
 };

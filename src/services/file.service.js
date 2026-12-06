@@ -1,5 +1,6 @@
 const { uploadToS3,getSignedFileUrl, deleteFromS3 } = require('../utils/s3.util');
 const fileRepository = require('../repositories/file.repository');
+const {deferFileDeletion}=require('../privacy/restrictedRetention');
 
 
 const uploadFileService = async (file, body, userId) => {
@@ -47,7 +48,7 @@ const getFileViewService = async (fileId) => {
     throw new Error(result?.message || 'File not found');
   }
 
-  const signedUrl = await getSignedFileUrl(result.s3_key);
+  const signedUrl = await getSignedFileUrl(result.s3_key,{fileId});
 
   return {
     url: signedUrl
@@ -59,6 +60,8 @@ const deleteFileService = async (fileId, userId) => {
   if (!fileId) {
     throw new Error('File ID is required');
   }
+
+  if(await deferFileDeletion(require('../config/db'),fileId,userId))return true;
 
   // Step 1: Get file (reuse existing repo)
   const file = await fileRepository.getFileById(fileId);

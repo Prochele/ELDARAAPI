@@ -12,7 +12,7 @@ const getMedicineSchedule = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Medicine schedule lookup failed', require('../utils/logger.util').safeError(error));
+    require('../utils/logger.util').error('Medicine schedule lookup failed', require('../utils/logger.util').safeError(error));
     return res.status(500).json({
       success: 0,
       message: 'Unable to load medicine schedules. Please try again.'
@@ -33,7 +33,7 @@ const deleteMedicine = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Medicine deletion failed', require('../utils/logger.util').safeError(error));
+    require('../utils/logger.util').error('Medicine deletion failed', require('../utils/logger.util').safeError(error));
     return res.status(500).json({
       success: 0,
       message: 'Unable to delete medicine schedules. Please try again.'

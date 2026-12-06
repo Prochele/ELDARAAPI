@@ -69,7 +69,7 @@ const createBillingWorker = ({
         "UPDATE BillingPurchase SET ReportAttempts=ReportAttempts+1,ReportAfter=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE) WHERE PurchaseID=?",
         [p.PurchaseID]
       );
-      console.error("Billing report retry required", p.PurchaseID);
+      require('../utils/logger.util').error("Billing report retry required", p.PurchaseID);
     }
   };
   const reminders = async () => {
@@ -110,7 +110,7 @@ const createBillingWorker = ({
           "UPDATE BillingRenewalEmail SET State='UNKNOWN' WHERE MemberGroupID=? AND ExpiryDate=?",
           [row.MemberGroupID, row.PlanEndDate]
         );
-        console.error("Renewal email delivery needs review", row.MemberGroupID);
+        require('../utils/logger.util').error("Renewal email delivery needs review", row.MemberGroupID);
       }
     }
     // Ambiguous SES delivery is not blindly retried: prevent duplicate reminders.
@@ -190,7 +190,7 @@ const createBillingWorker = ({
           "UPDATE BillingPurchase SET InvoiceState='UNKNOWN' WHERE PurchaseID=?",
           [p.PurchaseID]
         );
-        console.error("Billing invoice delivery needs review", p.PurchaseID);
+        require('../utils/logger.util').error("Billing invoice delivery needs review", p.PurchaseID);
       }
     }
     await r.query(
@@ -212,7 +212,7 @@ const createBillingWorker = ({
         try {
           await syncPurchase(p);
         } catch {
-          console.error("Billing reconciliation pending", p.PurchaseID);
+          require('../utils/logger.util').error("Billing reconciliation pending", p.PurchaseID);
         }
       const [pending] = await r.query(
         "SELECT * FROM BillingIntent WHERE State='CREATED' AND ProviderOrderID IS NOT NULL AND CreatedAt>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) ORDER BY CreatedAt LIMIT 30"
@@ -225,7 +225,7 @@ const createBillingWorker = ({
           const p = payments.items?.find((x) => x.status === "captured");
           if (p) await service.applyRazorpay(i, p);
         } catch {
-          console.error("Pending payment reconciliation", i.IntentID);
+          require('../utils/logger.util').error("Pending payment reconciliation", i.IntentID);
         }
       try {
         if (process.env.PLAY_RTDN_SUBSCRIPTION) {
@@ -253,12 +253,12 @@ const createBillingWorker = ({
               }
               await google.ackMessages([message.ackId]);
             } catch {
-              console.error("Billing notification pending reconciliation");
+              require('../utils/logger.util').error("Billing notification pending reconciliation");
             }
           }
         }
       } catch {
-        console.error("Billing notification transport unavailable");
+        require('../utils/logger.util').error("Billing notification transport unavailable");
       }
       await reminders();
       await invoices();
@@ -284,7 +284,7 @@ const startBillingWorker = () => {
     worker
       .tick()
       .catch(() =>
-        console.error(
+        require('../utils/logger.util').error(
           "Billing worker failed; review configuration and database migration"
         )
       );

@@ -16,14 +16,14 @@ try {
   firebaseInitialized = true;
   console.log('Firebase Admin initialized for project:', firebaseProjectId);
 } catch (error) {
-  console.warn('Firebase config not available. FCM notifications are disabled.', {
+  require('./logger.util').warn('Firebase config not available. FCM notifications are disabled.', {
     code: error.code || 'firebase/config-invalid',
   });
 }
 
 const sendFCM = async (tokens, payload) => {
   if (!firebaseInitialized) {
-    console.warn('FCM skipped because Firebase Admin is not initialized.');
+    require('./logger.util').warn('FCM skipped because Firebase Admin is not initialized.');
     return;
   }
   if (!tokens || tokens.length === 0) {
@@ -59,7 +59,7 @@ const sendFCM = async (tokens, payload) => {
 
   response.responses.forEach((result, index) => {
     if (!result.success) {
-      console.warn('FCM token send failed:', {
+      require('./logger.util').warn('FCM token send failed:', {
         tokenIndex: index,
         code: result.error?.code,
       });

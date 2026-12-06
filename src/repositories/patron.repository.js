@@ -83,10 +83,8 @@ const getPatronList = async (userId, roleCode) => {
 
 const deletePatron = async (ptaUserId, patronId) => {
 
-  const [rows] = await db.query(
-    `CALL sp_delete_patron(?, ?)`,
-    [ptaUserId, patronId]
-  );
+  const [rows] = await require('../privacy/restrictedRetention').journalPatch(db,{table:'UserMaster',where:'UserID=?',args:[patronId],
+    mutate:connection=>connection.query('CALL sp_delete_patron(?, ?)',[ptaUserId,patronId])});
 
   return rows[0][0];
 };

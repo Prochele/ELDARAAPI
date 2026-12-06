@@ -50,7 +50,7 @@ const createCareNoticeWorker = (pool, send) => {
           }
           await pool.query('UPDATE CareNotice SET SentAt=UTC_TIMESTAMP() WHERE ID=?', [n.ID]);
         } catch (e) {
-          console.warn('Caretaker notification will retry', {
+          require('../utils/logger.util').warn('Caretaker notification will retry', {
             noticeId: n.ID,
             code: e.code || 'send-failed',
           });
@@ -68,7 +68,7 @@ const startCareNoticeWorker = () => {
   );
   const tick = () =>
     worker().catch((e) =>
-      console.warn('Caretaker notification worker unavailable', { code: e.code || 'worker-failed' })
+      require('../utils/logger.util').warn('Caretaker notification worker unavailable', { code: e.code || 'worker-failed' })
     );
   const timer = setInterval(tick, 30000);
   timer.unref();

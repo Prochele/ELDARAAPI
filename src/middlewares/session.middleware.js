@@ -1,7 +1,6 @@
-const db = require('../config/db');
 const { errorResponse } = require('../utils/response.util');
 
-const authenticateSession = async (req, res, next) => {
+const createAuthenticateSession = (db,{retentionEnabled=()=>process.env.RESTRICTED_RETENTION_ENABLED==='true'}={}) => async (req, res, next) => {
   try {
     const token = req.headers['authorization'];
 
@@ -35,6 +34,8 @@ const authenticateSession = async (req, res, next) => {
       UserID: rows[0].UserID,
       RoleCode: rows[0].RoleCode
     };
+    if(retentionEnabled())await db.query(
+      'UPDATE PrivacyProcessingEnd SET ReopenedAt=UTC_TIMESTAMP(3) WHERE SubjectID=? AND ReopenedAt IS NULL',[req.user.UserID]);
 
     next();
   } catch (error) {
@@ -42,4 +43,5 @@ const authenticateSession = async (req, res, next) => {
   }
 };
 
-module.exports = authenticateSession;
+module.exports = (req,res,next)=>createAuthenticateSession(require('../config/db'))(req,res,next);
+module.exports.createAuthenticateSession=createAuthenticateSession;

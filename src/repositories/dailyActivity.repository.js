@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const {retainedDelete}=require('../privacy/restrictedRetention');
 
 const addDailyActivity = async (userId, activityDate, activityTime, categoryId, activityDescription, createdby) => {
   const [rows] = await db.query(
@@ -39,10 +40,8 @@ const getDailyActivities = async (userId, roleCode, patronId) => {
 };
 
 const deleteDailyActivity = async (userId, activityID) => {
-  const [rows] = await db.query(
-    'CALL sp_delete_daily_activity(?, ?)',
-    [userId, activityID]
-  );
+  const [rows] = await retainedDelete(db,{table:'DailyActivity',where:'DailyActivityId=? AND CreatedBy=?',args:[activityID,userId],
+    mutate:connection=>connection.query('CALL sp_delete_daily_activity(?, ?)',[userId,activityID])});
 
   return rows[0][0]; // returning inserted ID
 };

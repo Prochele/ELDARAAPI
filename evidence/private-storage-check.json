@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-12-06T04:07:41.537Z",
+  "indianPrivateEncryptedBucketValidated": true,
+  "syntheticEncryptedObjectVerified": true,
+  "syntheticObjectRemoved": true,
+  "customerObjectsAccessed": false,
+  "bucketSettingsChanged": false,
+  "objectLockTested": false,
+  "limitation": "Existing clinical bucket check only; dedicated protected evidence bucket is not deployed."
+}

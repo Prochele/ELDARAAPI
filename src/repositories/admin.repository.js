@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const db = require('../config/db');
+const {retainedDelete}=require('../privacy/restrictedRetention');
 
 const tokenTtlHours = 12;
 
@@ -333,7 +334,7 @@ const updateUser = async (userId, data, adminUserId) => {
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return oldValue;
 
-  await db.query(
+  await require('../privacy/retainedVersion').retainedVersion(db,{table:'UserMaster',where:'UserID=?',args:[userId],mutate:connection=>connection.query(
     `
     UPDATE UserMaster
     SET ${entries.map((field) => `${field} = ?`).join(', ')},
@@ -342,7 +343,7 @@ const updateUser = async (userId, data, adminUserId) => {
     WHERE UserID = ?
     `,
     [...entries.map((field) => data[field] || null), adminUserId, userId]
-  );
+  )});
 
   return { oldValue, newValue: await getUserById(userId) };
 };
@@ -352,7 +353,7 @@ const setUserStatus = async (userId, statusCode, adminUserId) => {
   if (!statusId) throw new Error(`User status ${statusCode} not found`);
 
   const oldValue = await getUserById(userId);
-  await db.query(
+  await require('../privacy/restrictedRetention').journalPatch(db,{table:'UserMaster',where:'UserID=?',args:[userId],mutate:connection=>connection.query(
     `
     UPDATE UserMaster
     SET StatusID = ?,
@@ -361,7 +362,7 @@ const setUserStatus = async (userId, statusCode, adminUserId) => {
     WHERE UserID = ?
     `,
     [statusId, adminUserId, userId]
-  );
+  )});
 
   return { oldValue, newValue: await getUserById(userId) };
 };
@@ -464,14 +465,13 @@ const updateDailyActivity = async (id, data) => {
   const allowed = ['UserId', 'ActivityDate', 'ActivityTime', 'CategoryId', 'ActivityDescription', 'IsNotified'];
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return;
-  await db.query(
+  await require('../privacy/retainedVersion').retainedVersion(db,{table:'DailyActivity',where:'DailyActivityId=?',args:[id],mutate:connection=>connection.query(
     `UPDATE DailyActivity SET ${entries.map((field) => `${field} = ?`).join(', ')} WHERE DailyActivityId = ?`,
-    [...entries.map((field) => data[field]), id]
-  );
+    [...entries.map((field) => data[field]), id])});
 };
 
 const deleteDailyActivity = async (id) => {
-  await db.query('DELETE FROM DailyActivity WHERE DailyActivityId = ?', [id]);
+  await retainedDelete(db,{table:'DailyActivity',where:'DailyActivityId=?',args:[id]});
 };
 
 const listAppointments = async (query) =>
@@ -504,10 +504,10 @@ const updateAppointment = async (id, data) => {
   ];
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return;
-  await db.query(
+  await require('../privacy/retainedVersion').retainedVersion(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[id],mutate:connection=>connection.query(
     `UPDATE DoctorAppointment SET ${entries.map((field) => `${field} = ?`).join(', ')} WHERE DoctorAppointmentId = ?`,
     [...entries.map((field) => data[field]), id]
-  );
+  )});
 };
 
 const deleteAppointment = async (id) => {
@@ -515,12 +515,12 @@ const deleteAppointment = async (id) => {
     "SELECT StatusId FROM AppointmentStatusMaster WHERE StatusName = 'Deleted' LIMIT 1"
   );
   if (rows[0]?.StatusId) {
-    await db.query('UPDATE DoctorAppointment SET StatusId = ? WHERE DoctorAppointmentId = ?', [
+    await require('../privacy/restrictedRetention').journalPatch(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[id],mutate:connection=>connection.query('UPDATE DoctorAppointment SET StatusId = ? WHERE DoctorAppointmentId = ?', [
       rows[0].StatusId,
       id,
-    ]);
+    ])});
   } else {
-    await db.query('DELETE FROM DoctorAppointment WHERE DoctorAppointmentId = ?', [id]);
+    await retainedDelete(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[id]});
   }
 };
 
@@ -546,7 +546,7 @@ const updateMedicine = async (id, data, adminUserId) => {
   const allowed = ['PatronId', 'MedicineName', 'MedicineTypeId', 'FromDate', 'ToDate', 'TimeZone'];
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return;
-  await db.query(
+  await require('../privacy/retainedVersion').retainedVersion(db,{table:'MedicineMaster',where:'MedicineId=?',args:[id],mutate:connection=>connection.query(
     `
     UPDATE MedicineMaster
     SET ${entries.map((field) => `${field} = ?`).join(', ')},
@@ -555,18 +555,20 @@ const updateMedicine = async (id, data, adminUserId) => {
     WHERE MedicineId = ?
     `,
     [...entries.map((field) => data[field]), adminUserId, id]
-  );
+  )});
 };
 
 const deleteMedicine = async (id, adminUserId) => {
-  await db.query(
+  await require('../privacy/restrictedRetention').journalPatch(db,{table:'MedicineMaster',where:'MedicineId=?',args:[id],mutate:async connection=>{
+  await connection.query(
     'UPDATE MedicineMaster SET IsDeleted = 1, ModifiedBy = ?, ModifiedDate = NOW() WHERE MedicineId = ?',
     [adminUserId, id]
   );
-  await db.query(
+  await connection.query(
     'UPDATE MedicineSchedule SET IsDeleted = 1, ModifiedBy = ?, ModifiedDate = NOW() WHERE MedicineId = ?',
     [adminUserId, id]
   );
+  }});
 };
 
 const listVitals = async (query) =>
@@ -597,14 +599,14 @@ const updateVitals = async (id, data) => {
   ];
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return;
-  await db.query(
+  await require('../privacy/retainedVersion').retainedVersion(db,{table:'Vitals',where:'VitalId=?',args:[id],mutate:connection=>connection.query(
     `UPDATE Vitals SET ${entries.map((field) => `${field} = ?`).join(', ')} WHERE VitalId = ?`,
     [...entries.map((field) => data[field]), id]
-  );
+  )});
 };
 
 const deleteVitals = async (id) => {
-  await db.query('DELETE FROM Vitals WHERE VitalId = ?', [id]);
+  await retainedDelete(db,{table:'Vitals',where:'VitalId=?',args:[id]});
 };
 
 const listAuditLogs = async (query) =>
