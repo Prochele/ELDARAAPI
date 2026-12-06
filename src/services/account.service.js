@@ -4,7 +4,9 @@ const planRepository = require('../repositories/plan.repository');
 
 const getProfile = async (userId) => {
   const profile = await accountRepository.getProfile(userId);
-  return profile ? require('../billing/domain').planStatus(profile) : null;
+  if(!profile)return null;
+  if(require('../billing/planChanges').enabled())profile.resumablePaidPlan=await require('../billing/planChanges').resumablePaidAccess(require('../config/db'),userId);
+  return require('../billing/domain').planStatus(profile);
 };
 
 const updateEmail = async (userId, emailId) => {
@@ -15,7 +17,7 @@ const updatePhone = async (userId, mobileNumber) => {
   return accountRepository.updatePhone(userId, mobileNumber);
 };
 
-const updatePlan = async (userId, planId, paymentTransactionId) => {
+const updatePlan = async (userId, planId, paymentTransactionId, confirmation) => {
   const selectedPlanId = Number(planId);
 
   if (!Number.isInteger(selectedPlanId) || selectedPlanId <= 0) {
@@ -25,6 +27,13 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
     };
   }
 
+  const account = await accountRepository.getProfile(userId);
+  if (account?.roleCode === 'CT') {
+    return { IsSuccess: 0, Message: 'Caretaker accounts cannot change plans in the app.' };
+  }
+  if (!['PTA', 'PTASelf', 'PTAFamily'].includes(account?.roleCode)) {
+    return { IsSuccess: 0, Message: 'Only the account owner can change this plan.' };
+  }
   const plan = await planRepository.getActivePlanById(selectedPlanId);
 
   if (!plan) {
@@ -32,6 +41,10 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
       IsSuccess: 0,
       Message: 'The selected plan is unavailable',
     };
+  }
+
+  if (plan.PlanCode === 'CT_PRO') {
+    return { IsSuccess: 0, Message: 'Caretaker Pro is not available for a Patron Admin account. Please choose a patron plan.' };
   }
 
   const requiresPayment = Number(plan.MonthlyPrice) > 0;
@@ -68,6 +81,9 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
     return result;
   }
 
+  const changes=require('../billing/planChanges');
+  if(changes.enabled()) return changes.changeToFree(require('../config/db'),userId,selectedPlanId,confirmation);
+  if(confirmation) return {IsSuccess:0,Message:'Updated plan controls are not enabled yet. Your existing plan is unchanged.'};
   return accountRepository.updatePlan(userId, selectedPlanId, null);
 };
 

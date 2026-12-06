@@ -35,6 +35,7 @@ router.get(
   "/config",
   handle(async () => ({
     enabled: d.enabled(),
+    planChangesEnabled: require('./planChanges').enabled(),
     country: "IN",
     duration: "P1M",
     autoRenewal: false,

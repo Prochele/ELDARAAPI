@@ -62,7 +62,8 @@ const updatePlan = async (req, res, next) => {
     const result = await accountService.updatePlan(
       req.user.UserID,
       req.body.planId,
-      req.body.paymentTransactionId
+      req.body.paymentTransactionId,
+      req.body.confirmation
     );
 
     if (!result || result.IsSuccess === 0) {

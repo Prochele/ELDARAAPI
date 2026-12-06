@@ -1,0 +1,73 @@
+-- Additive only. Apply with deployment approval after backup. Existing plan end dates are not changed.
+CREATE TABLE IF NOT EXISTS BillingIntent (
+  IntentID CHAR(36) PRIMARY KEY,
+  SecretHash CHAR(64) NOT NULL,
+  AccountID CHAR(64) NOT NULL,
+  UserID BIGINT NULL,
+  MemberGroupID BIGINT NULL,
+  PlanID INT NOT NULL,
+  PlanCode VARCHAR(50) NOT NULL,
+  ProductID VARCHAR(100) NOT NULL,
+  BasePlanID VARCHAR(100) NOT NULL,
+  AmountPaise INT NOT NULL,
+  SignupJSON JSON NULL,
+  State VARCHAR(20) NOT NULL DEFAULT 'CREATED',
+  Provider VARCHAR(20) NULL,
+  ProviderOrderID VARCHAR(100) NULL,
+  ExternalToken TEXT NULL,
+  InitialExternalID VARCHAR(63) NULL,
+  CreatedAt DATETIME(3) NOT NULL,
+  ExpiresAt DATETIME(3) NOT NULL,
+  AppliedAt DATETIME(3) NULL,
+  UNIQUE KEY uq_billing_order (ProviderOrderID),
+  KEY ix_billing_account (AccountID),
+  KEY ix_billing_created (State, CreatedAt)
+);
+CREATE TABLE IF NOT EXISTS BillingAccount (
+  MemberGroupID BIGINT PRIMARY KEY,
+  AccountID CHAR(64) NOT NULL UNIQUE,
+  BaselineEndDate DATETIME(3) NULL,
+  BaselinePlanID INT NULL
+);
+CREATE TABLE IF NOT EXISTS BillingPurchase (
+  PurchaseID CHAR(36) PRIMARY KEY,
+  IntentID CHAR(36) NOT NULL UNIQUE,
+  Provider VARCHAR(20) NOT NULL,
+  ReceiptHash CHAR(64) NOT NULL UNIQUE,
+  ReceiptToken TEXT NULL,
+  ProviderOrderID VARCHAR(100) NOT NULL,
+  MemberGroupID BIGINT NOT NULL,
+  UserID BIGINT NOT NULL,
+  PlanID INT NOT NULL,
+  AmountPaise INT NOT NULL,
+  State VARCHAR(20) NOT NULL DEFAULT 'APPLIED',
+  PaidAt DATETIME(3) NOT NULL,
+  AccessStart DATETIME(3) NOT NULL,
+  AccessEnd DATETIME(3) NOT NULL,
+  PlayExpiry DATETIME(3) NULL,
+  InitialExternalID VARCHAR(63) NULL,
+  ExternalBody JSON NULL,
+  ReportState VARCHAR(20) NULL,
+  ReportAttempts INT NOT NULL DEFAULT 0,
+  ReportAfter DATETIME(3) NULL,
+  LastCheckedAt DATETIME(3) NULL,
+  AcknowledgedAt DATETIME(3) NULL,
+  RefundAmountPaise INT NOT NULL DEFAULT 0,
+  ReportedRefundPaise INT NOT NULL DEFAULT 0,
+  RefundedAt DATETIME(3) NULL,
+  InvoiceState VARCHAR(20) NULL,
+  InvoiceClaimedAt DATETIME(3) NULL,
+  KEY ix_billing_report (ReportState, ReportAfter),
+  KEY ix_billing_group (MemberGroupID, PaidAt),
+  KEY ix_billing_provider (Provider, State, LastCheckedAt)
+);
+CREATE TABLE IF NOT EXISTS BillingRenewalEmail (
+  MemberGroupID BIGINT NOT NULL,
+  ExpiryDate DATETIME(3) NOT NULL,
+  State VARCHAR(20) NOT NULL DEFAULT 'READY',
+  ClaimedAt DATETIME(3) NULL,
+  SentAt DATETIME(3) NULL,
+  MessageID VARCHAR(200) NULL,
+  Attempts INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (MemberGroupID, ExpiryDate)
+);

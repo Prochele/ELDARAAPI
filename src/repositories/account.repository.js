@@ -95,7 +95,7 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
 
     const [planRows] = await connection.query(
       `
-      SELECT PlanID
+      SELECT PlanID, MonthlyPrice
       FROM PlanMaster
       WHERE PlanID = ?
         AND IsActive = 1
@@ -125,13 +125,13 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
       UPDATE MemberGroupMaster
       SET PlanID = ?,
           PlanStartDate = NOW(),
-          PlanEndDate = DATE_ADD(NOW(), INTERVAL 1 YEAR),
+          PlanEndDate = ?,
           IsPlanActive = 1,
           UpdatedBy = ?,
           UpdatedDate = NOW()
       WHERE MemberGroupID = ?
       `,
-      [planId, userId, account.MemberGroupID]
+      [planId, Number(planRows[0].MonthlyPrice)>0 ? require('../billing/domain').addMonth(new Date()) : null, userId, account.MemberGroupID]
     );
 
     await connection.commit();

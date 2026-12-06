@@ -3,6 +3,8 @@ const paymentRepository = require('../repositories/payment.repository');
 const planRepository = require('../repositories/plan.repository');
 
 const registerUser = async (payload) => {
+  require('../privacy/domain').assertAdultDOB(payload.dob);
+  const legalAcceptance = require('../privacy/domain').consent(payload.consent);
   const mobileNumber = String(payload.mobileNumber || '').trim();
   const emailId = String(payload.emailId || '').trim();
   const planId = Number(payload.planId);
@@ -68,6 +70,7 @@ const registerUser = async (payload) => {
 
   const result = await signupRepository.callSignupProcedure({
     ...payload,
+    legalAcceptance,
     mobileNumber,
     emailId,
   });

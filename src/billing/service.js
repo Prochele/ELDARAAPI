@@ -57,11 +57,17 @@ const createBillingService = ({
       account = await r.getAccount(userId);
       if (!account || account.CountryCode !== "IN")
         d.fail("An Indian billing address is required");
+      if (account.RoleCode === "CT")
+        d.fail("Caretaker accounts cannot change plans in the app.", 403);
       if (account.RoleCode !== (plan.PlanCode === "CT_PRO" ? "CT" : "PTA"))
         d.fail(
           "Only the appropriate ELDARA account owner can purchase or renew this plan",
           403
         );
+      if(require('./planChanges').enabled()){
+        const preserved=await require('./planChanges').resumablePaidAccess({query:(...args)=>r.query(...args)},userId);
+        if(preserved?.planId===Number(plan.PlanID))d.fail('You already have remaining paid time for this plan. Resume it from Change Plan without paying again.',409);
+      }
       groupId = account.MemberGroupID;
       accountId = account.AccountID || d.hash(`eldara-group:${groupId}`);
       if (
@@ -81,6 +87,8 @@ const createBillingService = ({
         initialExternalId = previous.InitialExternalID || previous.PurchaseID;
     } else {
       const p = payload.signup || {};
+      require('../privacy/domain').assertAdultDOB(p.dob);
+      const legalAcceptance = require('../privacy/domain').consent(p.consent);
       d.verifyContact(payload.emailProof, "EMAIL", p.emailId);
       d.verifyContact(payload.mobileProof, "MOBILE", p.mobileNumber);
       if (
@@ -91,6 +99,7 @@ const createBillingService = ({
       )
         d.fail("Complete your registration details");
       signup = {
+        ...(legalAcceptance ? { legalAcceptance } : {}),
         firstName: String(p.firstName).trim().slice(0, 100),
         lastName: String(p.lastName).trim().slice(0, 100),
         mobileNumber: d.mobile(p.mobileNumber),

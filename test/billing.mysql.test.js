@@ -50,7 +50,7 @@ suite("billing migration and transactions on disposable MySQL", async (t) => {
     const migration = fs.readFileSync(
       require("node:path").resolve(
         __dirname,
-        "../../ELDARADB/MIGRATIONS/2026-12-03-india-billing.sql"
+        "../migrations/2026-12-03-india-billing.sql"
       ),
       "utf8"
     );

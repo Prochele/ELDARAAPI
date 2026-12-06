@@ -213,3 +213,34 @@ test("Razorpay order creation recovers an existing receipt after a response was 
     delete process.env.BILLING_INDIA_ENABLED;
   }
 });
+
+test('preserved unexpired access blocks a second checkout for the same paid plan',async()=>{
+  const before={billing:process.env.BILLING_INDIA_ENABLED,plans:process.env.PLAN_CONTROLS_ENABLED,products:process.env.PLAY_BILLING_PRODUCTS};
+  Object.assign(process.env,{BILLING_INDIA_ENABLED:'true',PLAN_CONTROLS_ENABLED:'true',PLAY_BILLING_PRODUCTS:JSON.stringify({PREMIUM:{productId:'premium',basePlanId:'monthly'}})});
+  let checkoutCreated=false;
+  const r={getAccount:async()=>({CountryCode:'IN',RoleCode:'PTA',MemberGroupID:1,PlanID:1,MonthlyPrice:0}),
+    query:async()=>[[{planId:3,planCode:'PREMIUM',planName:'Premium',expiresAt:'2030-01-01T00:00:00Z'}]],
+    createIntent:async()=>{checkoutCreated=true;}};
+  const google={catalog:async()=>({basePlans:[{basePlanId:'monthly',state:'ACTIVE',prepaidBasePlanType:{billingPeriodDuration:'P1M'},regionalConfigs:[{regionCode:'IN',newSubscriberAvailability:true,price:{currencyCode:'INR',units:'799'}}]}]})};
+  try{await assert.rejects(createBillingService({repository:r,google,plans:{getActivePlanById:async()=>({PlanID:3,PlanCode:'PREMIUM',MonthlyPrice:799})}}).createIntent({planId:3},1),e=>e.status===409&&/Resume/.test(e.message));assert.equal(checkoutCreated,false);}
+  finally{for(const [key,value]of Object.entries({BILLING_INDIA_ENABLED:before.billing,PLAN_CONTROLS_ENABLED:before.plans,PLAY_BILLING_PRODUCTS:before.products}))if(value===undefined)delete process.env[key];else process.env[key]=value;}
+});
+
+
+test('logged-in caretaker cannot start a paid-plan checkout', async () => {
+  const before = { billing: process.env.BILLING_INDIA_ENABLED, products: process.env.PLAY_BILLING_PRODUCTS };
+  process.env.BILLING_INDIA_ENABLED = 'true';
+  process.env.PLAY_BILLING_PRODUCTS = JSON.stringify({ PREMIUM: { productId: 'premium', basePlanId: 'monthly' } });
+  const { r, google } = setup();
+  r.getAccount = async () => ({ CountryCode: 'IN', RoleCode: 'CT', MemberGroupID: 8 });
+  r.createIntent = async () => assert.fail('no checkout may be created');
+  const service = createBillingService({ repository: r, google, plans: {
+    getActivePlanById: async () => ({ PlanID: 3, PlanCode: 'PREMIUM', MonthlyPrice: 799 }),
+  } });
+  try { await assert.rejects(service.createIntent({ planId: 3 }, 7), e => e.status === 403 && /Caretaker/.test(e.message)); }
+  finally {
+    for (const [key, value] of Object.entries({ BILLING_INDIA_ENABLED: before.billing, PLAY_BILLING_PRODUCTS: before.products })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
