@@ -27,6 +27,13 @@ const updatePlan = async (userId, planId, paymentTransactionId, confirmation) =>
     };
   }
 
+  const account = await accountRepository.getProfile(userId);
+  if (account?.roleCode === 'CT') {
+    return { IsSuccess: 0, Message: 'Caretaker accounts cannot change plans in the app.' };
+  }
+  if (!['PTA', 'PTASelf', 'PTAFamily'].includes(account?.roleCode)) {
+    return { IsSuccess: 0, Message: 'Only the account owner can change this plan.' };
+  }
   const plan = await planRepository.getActivePlanById(selectedPlanId);
 
   if (!plan) {
@@ -34,6 +41,10 @@ const updatePlan = async (userId, planId, paymentTransactionId, confirmation) =>
       IsSuccess: 0,
       Message: 'The selected plan is unavailable',
     };
+  }
+
+  if (plan.PlanCode === 'CT_PRO') {
+    return { IsSuccess: 0, Message: 'Caretaker Pro is not available for a Patron Admin account. Please choose a patron plan.' };
   }
 
   const requiresPayment = Number(plan.MonthlyPrice) > 0;

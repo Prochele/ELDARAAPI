@@ -57,6 +57,8 @@ const createBillingService = ({
       account = await r.getAccount(userId);
       if (!account || account.CountryCode !== "IN")
         d.fail("An Indian billing address is required");
+      if (account.RoleCode === "CT")
+        d.fail("Caretaker accounts cannot change plans in the app.", 403);
       if (account.RoleCode !== (plan.PlanCode === "CT_PRO" ? "CT" : "PTA"))
         d.fail(
           "Only the appropriate ELDARA account owner can purchase or renew this plan",

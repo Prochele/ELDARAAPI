@@ -127,7 +127,7 @@ const updatePlan = async (userId, planId, paymentTransactionId) => {
           UpdatedDate = NOW()
       WHERE MemberGroupID = ?
       `,
-      [planId, Number(planRows[0].MonthlyPrice)>0 ? require('../billing/domain').addMonth(new Date()) : new Date(), userId, account.MemberGroupID]
+      [planId, Number(planRows[0].MonthlyPrice)>0 ? require('../billing/domain').addMonth(new Date()) : null, userId, account.MemberGroupID]
     );
 
     await connection.commit();

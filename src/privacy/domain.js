@@ -40,7 +40,7 @@ const consent = (value, now = new Date(), { required = process.env.PRIVACY_REQUI
     if (required) fail('Read and agree to the current Terms and Privacy Policy before registering.');
     return null; // Never invent acceptance for older clients/accounts.
   }
-  if (!enabled()) fail('Privacy controls are not available yet. Please try again later.', 503);
+  // Registration acceptance is independent of the in-app privacy request feature.
   if (value.termsVersion !== POLICY_VERSION || value.privacyVersion !== POLICY_VERSION ||
       value.termsAccepted !== true || value.coreProcessingAccepted !== true)
     fail('Read the current Terms and Privacy Policy and make each choice explicitly.');

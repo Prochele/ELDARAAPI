@@ -16,7 +16,7 @@ const changeToFree = async (pool, userId, planId, confirmation) => {
       [userId],
     );
     const user = users[0];
-    if (!user || !["PTA", "CT"].includes(user.RoleCode))
+    if (!user || user.RoleCode !== "PTA")
       fail("Only the appropriate account owner can change this plan.", 403);
     const [groups] = await c.query(
       `SELECT G.PlanID,G.PlanStartDate,G.PlanEndDate,P.PlanCode,P.MonthlyPrice FROM MemberGroupMaster G

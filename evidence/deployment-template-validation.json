@@ -1,7 +1,9 @@
 {
-  "checkedDate": "2026-12-06",
+  "checkedAt": "2026-12-06T09:30:11.528Z",
   "templateValidated": false,
   "providerErrorClass": "AccessDenied",
   "resourcesCreated": false,
-  "followUp": "ValidateTemplate and change-set review using an authorised deployment identity; no expanded access was requested or granted."
+  "credentialsChanged": false,
+  "permissionsChanged": false,
+  "followUp": "Authorised AWS administrator must resolve the reported access or connection gap before template/change-set review and approved staging provisioning."
 }

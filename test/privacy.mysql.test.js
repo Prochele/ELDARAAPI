@@ -54,6 +54,12 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
       const result=await signupWithConsent(profile,pool);assert.equal(result.IsSuccess,1);
       const events=await read('SELECT * FROM PrivacyConsent WHERE UserID=?',[result.UserID]);assert.equal(events.length,1);
       assert.equal(events[0].PrivacyVersion,d.POLICY_VERSION);assert.equal(events[0].AcceptedAt.toISOString(),consent.acceptedAt);
+      const [freeGroup]=await read('SELECT PlanEndDate FROM MemberGroupMaster WHERE MemberGroupID=?',[result.MemberGroupID]);
+      assert.equal(freeGroup.PlanEndDate,null);
+      const paid=await signupWithConsent({...profile,firstName:'Monthly',planId:3,mobileNumber:'9000000018',emailId:'monthly@example.invalid'},pool);
+      const [paidGroup]=await read('SELECT PlanStartDate,PlanEndDate FROM MemberGroupMaster WHERE MemberGroupID=?',[paid.MemberGroupID]);
+      assert.ok(Math.abs(paidGroup.PlanEndDate.getTime()-require('../src/billing/domain').addMonth(paidGroup.PlanStartDate).getTime())<1000);
+
       await pool.query("CREATE TRIGGER consent_failure BEFORE INSERT ON PrivacyConsent FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='consent test rollback'");
       try{await assert.rejects(signupWithConsent({...profile,mobileNumber:'9000000004',emailId:'rollback@example.invalid'},pool),/rollback/);}
       finally{await pool.query('DROP TRIGGER consent_failure');}
