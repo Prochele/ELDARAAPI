@@ -55,6 +55,7 @@ const planStatus = (profile, now = new Date()) => {
     paidPlan: paid,
     planExpired: expired,
     effectivePlanCode: expired ? "BASIC" : profile.planCode,
+    patronLimit: require("./patronAccess").LIMITS[expired ? "BASIC" : profile.planCode] ?? 0,
     autoRenewal: false,
     serverTime: now.toISOString(),
   };

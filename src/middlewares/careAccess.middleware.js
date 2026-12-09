@@ -14,11 +14,11 @@ const assertPatronAccess = async (pool, user, patronId) => {
   if (!rows.length) fail('You do not have access to this patron', 403);
   return id;
 };
-const guard = (resolve, { existingMedicineIntake = false } = {}) => async (req, res, next) => {
+const guard = (resolve) => async (req, res, next) => {
   try {
     const patronId = await resolve(req, db);
     await assertPatronAccess(db, req.user, patronId);
-    if (!existingMedicineIntake && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) await require('../billing/access').assertPaidFamilyWrite(db, req.user, patronId);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) await require('../billing/access').assertPaidFamilyWrite(db, req.user, patronId);
     next();
   } catch (e) {
     if (e.status) return res.status(e.status).json({ success: false, message: e.message });

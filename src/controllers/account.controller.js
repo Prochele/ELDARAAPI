@@ -63,7 +63,8 @@ const updatePlan = async (req, res, next) => {
       req.user.UserID,
       req.body.planId,
       req.body.paymentTransactionId,
-      req.body.confirmation
+      req.body.confirmation,
+      req.body.activePatronIds
     );
 
     if (!result || result.IsSuccess === 0) {

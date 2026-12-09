@@ -69,7 +69,7 @@ router.get(
 );
 router.post(
   '/assignments',
-  require('../billing/access').requirePaidAccess,
+  require('../middlewares/careAccess.middleware').guard(r=>r.body.patronId),
   handle((r) => service.propose(r.user, r.body))
 );
 router.put(

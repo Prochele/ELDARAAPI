@@ -13,17 +13,10 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
   const scope = async (user, patronId) => {
     if (!v.roles.includes(user.RoleCode)) v.fail('Wellness is not available for this account.', 403);
     const uid = v.number(user.UserID), today = window().today;
-    const billing=require('../billing/domain');
-    const planControls=require('../billing/planChanges').enabled();
     const [owner] = await q(accessPool, `SELECT U.UserID id,PM.PlanCode planCode
-      ${billing.enabled()?',PM.MonthlyPrice monthlyPrice,G.PlanEndDate planEndDate':''}
-      ${planControls?',EXISTS(SELECT 1 FROM BillingAccessReset X WHERE X.MemberGroupID=G.MemberGroupID) hadPaidAccess':''}
-      FROM UserMaster U
-      LEFT JOIN MemberGroupMaster G ON G.MemberGroupID=U.MemberGroupID
+      FROM UserMaster U LEFT JOIN MemberGroupMaster G ON G.MemberGroupID=U.MemberGroupID
       LEFT JOIN PlanMaster PM ON PM.PlanID=G.PlanID WHERE U.UserID=? AND U.StatusID=1 LIMIT 1`, [uid]);
     if (!owner) v.fail('This account is no longer active.', 403);
-    const selfOnly = (user.RoleCode === 'PTASelf' || owner.planCode === 'BASIC') && !owner.hadPaidAccess;
-    const paidExpired=billing.enabled()&&billing.expiredPaid(owner.monthlyPrice,owner.planEndDate,clock());
     let condition, args;
     if (user.RoleCode === 'CT') {
       condition = `EXISTS(SELECT 1 FROM CareAssignment A WHERE A.PatronID=P.UserID AND A.CaretakerID=?
@@ -31,7 +24,7 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
         AND EXISTS(SELECT 1 FROM UserRoleMapping M JOIN RoleMaster R ON R.RoleID=M.RoleID
           WHERE M.UserID=P.UserID AND M.IsActive=1 AND R.RoleCode='PT')`;
       args = [uid, today, today];
-    } else if (['PTA', 'PTAFamily'].includes(user.RoleCode) && !selfOnly) {
+    } else if (['PTA', 'PTASelf', 'PTAFamily'].includes(user.RoleCode)) {
       condition = `(P.UserID=? OR (P.MemberGroupID IS NOT NULL AND EXISTS(
         SELECT 1 FROM UserMaster U WHERE U.UserID=? AND U.StatusID=1 AND U.MemberGroupID=P.MemberGroupID)
         AND EXISTS(SELECT 1 FROM UserRoleMapping M JOIN RoleMaster R ON R.RoleID=M.RoleID
@@ -43,8 +36,14 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
     if (patronId !== undefined) { condition += ' AND P.UserID=?'; args.push(v.number(patronId)); }
     const rows = await q(accessPool, `SELECT DISTINCT P.UserID id,CONCAT_WS(' ',P.FirstName,P.LastName) name
       FROM UserMaster P WHERE P.StatusID=1 AND ${condition} ORDER BY P.UserID`, args);
-    const items = rows.map(p => ({ ...p, id: Number(p.id), isSelf: Number(p.id) === uid,
-      canWrite: user.RoleCode !== 'CT' && (Number(p.id)===uid || owner.planCode!=='BASIC'&&!paidExpired) }));
+    const planAccess = ['PTA', 'PTASelf', 'PTAFamily'].includes(user.RoleCode)
+      ? await require('../billing/patronAccess').overview(accessPool, uid, { now: clock() }) : null;
+    const activeIds = planAccess ? new Set(planAccess.active.map(p => Number(p.UserID))) : null;
+    const assignedAccess = user.RoleCode === 'CT' ? await require('../billing/patronAccess').partitionAssigned(accessPool,rows.map(p=>({...p,UserID:p.id})),clock()) : null;
+    const assignedIds = assignedAccess ? new Set(assignedAccess.active.map(p=>Number(p.UserID))) : null;
+    const visibleRows = patronId === undefined && assignedIds ? rows.filter(p=>assignedIds.has(Number(p.id))) : patronId === undefined && activeIds ? rows.filter(p => Number(p.id) === uid || activeIds.has(Number(p.id))) : rows;
+    const items = visibleRows.map(p => ({ ...p, id: Number(p.id), isSelf: Number(p.id) === uid,
+      canWrite: user.RoleCode !== 'CT' && (Number(p.id)===uid || !!activeIds?.has(Number(p.id))) }));
     if (patronId !== undefined && !items.length) v.fail('You no longer have access to this patron’s wellness.', 403);
     return patronId === undefined ? items : items[0];
   };
@@ -88,7 +87,20 @@ const createWellnessService = ({ pool, accessPool = pool, clock = () => new Date
   };
   return {
     scope,
-    async patrons(user) { const w = window(); return { items: await scope(user), today: w.today, oldestDate: w.oldestDate }; },
+    async patrons(user) {
+      const w = window(), items = await scope(user);
+      let refreshAfterMs = 0;
+      if (['PTA','PTASelf','PTAFamily'].includes(user.RoleCode)) {
+        const plan = await require('../billing/patronAccess').ownerPlan(accessPool,user.UserID);
+        const remaining = new Date(plan.PlanEndDate).getTime() - clock().getTime();
+        if (Number(plan.MonthlyPrice)>0 && remaining>0) refreshAfterMs=Math.min(remaining+100,86400000);
+      }
+      if(user.RoleCode==='CT') {
+        const assigned = await require('../billing/patronAccess').partitionAssigned(accessPool,items.map(p=>({...p,UserID:p.id})),clock());
+        refreshAfterMs=assigned.refreshAfterMs;
+      }
+      return { items, today: w.today, oldestDate: w.oldestDate, refreshAfterMs };
+    },
     async overview(user, patronId) {
       const patron = await scope(user, patronId), w = window();
       const rows = await q(pool, `SELECT ${checkColumns} FROM WellnessCheckIn WHERE PatronID=?

@@ -4,22 +4,22 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-test('disabled billing leaves existing family writes and patron creation unrestricted', async () => {
+test('turning checkout off never removes plan rules or enables the billing worker', async () => {
   const before = process.env.BILLING_INDIA_ENABLED;
   process.env.BILLING_INDIA_ENABLED = 'false';
   try {
-    const { requirePaidAccess, assertPaidFamilyWrite } = require('../src/billing/access');
-    let continued = false;
-    await requirePaidAccess({ user: { UserID: 1 } }, {
-      status() { throw new Error('Existing requests must not be blocked'); },
-    }, () => { continued = true; });
-    assert.equal(continued, true);
-    await assertPaidFamilyWrite({ query() { throw new Error('Disabled billing must not query or change data'); } },
-      { UserID: 1, RoleCode: 'PTA' }, 2);
+    const { assertPaidFamilyWrite } = require('../src/billing/access');
+    const pool = { query: async sql => {
+      if (sql.includes('SELECT U.MemberGroupID')) return [[{ MemberGroupID:1, PlanCode:'BASIC', MonthlyPrice:0 }]];
+      if (sql.includes('SELECT U.UserID,U.FirstName')) return [[{UserID:2}]];
+      if (sql.includes('SELECT PatronIDs')) return [[]];
+      throw Error('Unexpected fixture query');
+    }};
+    await assertPaidFamilyWrite(pool,{UserID:1,RoleCode:'PTA'},1);
+    await assert.rejects(assertPaidFamilyWrite(pool,{UserID:1,RoleCode:'PTA'},2),e=>e.status===402);
     assert.equal(require('../src/billing/worker').startBillingWorker(), undefined);
   } finally {
-    if (before === undefined) delete process.env.BILLING_INDIA_ENABLED;
-    else process.env.BILLING_INDIA_ENABLED = before;
+    if (before === undefined) delete process.env.BILLING_INDIA_ENABLED; else process.env.BILLING_INDIA_ENABLED = before;
   }
 });
 

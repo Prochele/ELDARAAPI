@@ -7,6 +7,7 @@ const createBillingService = ({
   plans,
   fetcher = (...args) => fetch(...args),
   env = process.env,
+  otpService,
 }) => {
   const assertEnabled = () => {
     if (!d.enabled())
@@ -321,11 +322,14 @@ const createBillingService = ({
     const i = await authorize(id, secret),
       p = await r.applied(id);
     if (p) return { completed: true, ...p };
+    if (i.State === "CANCELLED") return { completed: false, cancelled: true };
     if (purchaseToken) {
       const remote = await google.purchase(purchaseToken);
       if (
         remote.externalAccountIdentifiers?.obfuscatedExternalAccountId !==
-        i.AccountID
+        i.AccountID ||
+        (remote.externalAccountIdentifiers?.obfuscatedExternalProfileId &&
+          remote.externalAccountIdentifiers.obfuscatedExternalProfileId !== i.IntentID)
       )
         d.fail("Purchase belongs to another account", 403);
       if (
@@ -338,6 +342,9 @@ const createBillingService = ({
         );
         return { completed: false, cancelled: true };
       }
+      if (remote.subscriptionState === "SUBSCRIPTION_STATE_PENDING")
+        return { completed: false, state: "PENDING", retryable: false };
+      return { completed: true, ...(await applyPlay(i, purchaseToken)) };
     }
     if (i.ProviderOrderID) {
       const payments = await razorpay(
@@ -346,8 +353,58 @@ const createBillingService = ({
       const payment = payments.items?.find((x) => x.status === "captured");
       if (payment)
         return { completed: true, ...(await applyRazorpay(i, payment)) };
+      // Reuse this order only after the provider confirms there is no payment
+      // awaiting capture. A lost checkout callback is never proof of failure.
+      const retryable = Array.isArray(payments.items) &&
+        payments.items.every((x) => x.status === "failed");
+      return { completed: false, state: retryable ? "RETRYABLE" : "PENDING", retryable };
     }
-    return { completed: false, state: i.State };
+    return { completed: false, state: i.State, retryable: i.State === "CREATED" };
+  };
+  const registrationContact = async (id, secret, mobileNumber, emailId) => {
+    const i = await authorize(id, secret);
+    const signup = parse(i.SignupJSON);
+    let mobileNumberOnRecord = signup?.mobileNumber ||
+      (i.State === "APPLIED" && i.UserID ? (await r.getAccount(i.UserID))?.MobileNumber : null);
+    // Cancellation deliberately erases SignupJSON. The existing obfuscated
+    // account ID can still bind the original contacts without retaining them.
+    if (!mobileNumberOnRecord && i.State === "CANCELLED" && emailId) {
+      const expected = crypto.createHmac("sha256", env.BILLING_CONTACT_SECRET)
+        .update(`${d.email(emailId)}:${d.mobile(mobileNumber)}`).digest("hex");
+      if (expected === i.AccountID) mobileNumberOnRecord = mobileNumber;
+    }
+    if (!mobileNumberOnRecord)
+      d.fail("This registration payment needs support. Please do not pay again.", 409);
+    if (!/^\d{10}$/.test(String(mobileNumber || "")) ||
+        d.mobile(mobileNumber) !== d.mobile(mobileNumberOnRecord))
+      d.fail("Enter the mobile number used for the unfinished registration.", 403);
+    return d.mobile(mobileNumberOnRecord);
+  };
+  const sendRegistrationRecoveryOtp = async (id, secret, mobileNumber, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    await (otpService || require("../services/otp.service")).generateOtp({
+      contactType: "MOBILE", contactValue: `+91${mobile}`, validateUnique: false,
+    });
+    return { sent: true };
+  };
+  const verifyRegistrationRecoveryOtp = async (id, secret, mobileNumber, otp, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    const verified = await (otpService || require("../services/otp.service")).verifyOtp({
+      contactType: "MOBILE", contactValue: `+91${mobile}`, otp,
+    });
+    if (Number(verified?.IsValid) !== 1) d.fail("The OTP is invalid or expired.", 400);
+    // Recovery remains available if new checkout has temporarily been disabled.
+    return { mobileProof: d.contactProof("MOBILE", mobile) };
+  };
+  const recoverRegistration = async (id, secret, mobileNumber, mobileProof, purchaseToken, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    try { d.verifyContact(mobileProof, "MOBILE", mobile); }
+    catch { d.fail("Mobile verification expired or invalid. Verify your mobile number again.", 403); }
+    const result = await recover(id, secret, purchaseToken);
+    // No customer or account details are exposed by this pre-login route.
+    return result.completed
+      ? { completed: true, PurchaseID: result.PurchaseID }
+      : result;
   };
   const restoreForUser = async (token, userId) => {
     const account = await r.getAccount(userId);
@@ -366,6 +423,9 @@ const createBillingService = ({
     completeRazorpay,
     completePlay,
     recover,
+    sendRegistrationRecoveryOtp,
+    verifyRegistrationRecoveryOtp,
+    recoverRegistration,
     recoverPlay,
     restoreForUser,
     applyPlay,

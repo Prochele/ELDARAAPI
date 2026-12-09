@@ -5,9 +5,11 @@ const sameDate = (a, b) =>
   (a == null && b == null) ||
   (a != null && b != null && new Date(a).getTime() === new Date(b).getTime());
 
-const changeToFree = async (pool, userId, planId, confirmation) => {
+const changeToFree = async (pool, userId, planId, confirmation, activePatronIds) => {
   const c = await pool.getConnection();
   try {
+    // Read the latest committed patron count after acquiring the group lock.
+    await c.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await c.beginTransaction();
     const [users] = await c.query(
       `SELECT U.MemberGroupID,R.RoleCode FROM UserMaster U
@@ -35,6 +37,17 @@ const changeToFree = async (pool, userId, planId, confirmation) => {
       fail("This plan is not available for your account role.", 403);
     if (Number(current.PlanID) === Number(planId))
       fail("Your account already uses this plan.", 409);
+    const patronAccess = require('./patronAccess');
+    const registered = await patronAccess.registeredPatrons(c, user.MemberGroupID, userId);
+    let selected = [];
+    if (target.PlanCode === 'STANDARD') {
+      selected = activePatronIds === undefined && registered.length <= 2
+        ? registered.map(p => Number(p.UserID))
+        : patronAccess.validateSelection(registered, target, activePatronIds);
+    }
+    // The selection and plan change share a transaction; a stale registration
+    // or another owner's IDs cannot consume or expose the two Family slots.
+    await patronAccess.saveSelection(c, user.MemberGroupID, selected);
     if (Number(current.MonthlyPrice) > 0) {
       if (!confirmation || confirmation.noticeVersion !== POLICY_VERSION)
         fail(
@@ -136,6 +149,8 @@ const resumePaidAccess = async (pool, userId, planId) => {
     );
   const c = await pool.getConnection();
   try {
+    // Read the latest committed patron count after acquiring the group lock.
+    await c.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await c.beginTransaction();
     const [users] = await c.query(
       `SELECT U.MemberGroupID,R.RoleCode FROM UserMaster U

@@ -43,6 +43,8 @@ test(
       const before = await routines();
       assert.equal(before.length, 46);
       await admin.query(`SET FOREIGN_KEY_CHECKS=0;
+    INSERT INTO PlanMaster(PlanID,PlanCode,PlanName,MonthlyPrice,YearlyPrice,MaxPTProfiles) VALUES(3,'PREMIUM','Premium',799,0,5);
+    INSERT INTO MemberGroupMaster(MemberGroupID,GroupName,PlanID,PlanStartDate,PlanEndDate) VALUES(10,'Fixture family one',3,'2026-01-01','2030-01-01'),(20,'Fixture family two',3,'2026-01-01','2030-01-01');
     INSERT INTO GenderMaster(GenderID,GenderCode,GenderName,IsActive) VALUES(1,'M','Male',1),(2,'F','Female',1);
     INSERT INTO RoleMaster(RoleID,RoleCode,RoleName,IsActive) VALUES(1,'PTA','Patron Admin',1),(2,'CT','Caretaker',1),(3,'PT','Patron',1);
     INSERT INTO CityMaster(CityID,DistrictID,CityName,IsActive) VALUES(1,1,'Chennai',1),(2,1,'Madurai',1);
@@ -59,6 +61,7 @@ test(
     INSERT INTO UserRoleMapping(UserID,RoleID,IsActive) VALUES(101,1,1),(102,3,1),(103,1,1),(104,2,1),(105,2,1),(106,2,1),(107,2,1),(108,2,1),(109,2,1),(110,2,1);
     INSERT INTO CaretakerPatronMapping(PatronId,CaretakerId,CreatedBy,IsActive) VALUES(102,106,101,1);
     SET FOREIGN_KEY_CHECKS=1;`);
+      await admin.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-09-patron-plan-access.sql'),'utf8').split('-- Compatibility protection')[0]);
       const sql = fs.readFileSync(
         path.join(__dirname, '../migrations/20261117_caretaker_workflow.sql'),
         'utf8'

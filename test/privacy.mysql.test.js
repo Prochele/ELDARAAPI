@@ -47,6 +47,7 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
     await pool.query(migration);await pool.query(migration);
     const resumeMigration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-06-resumable-paid-access.sql'),'utf8');
     await pool.query(resumeMigration);await pool.query(resumeMigration);
+    await pool.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-09-patron-plan-access.sql'),'utf8').split('-- Compatibility protection')[0]);
     const r=createPrivacyRepository(pool),ops=createPrivacyOperations(pool);
     const consent=d.consent({termsVersion:d.POLICY_VERSION,privacyVersion:d.POLICY_VERSION,termsAccepted:true,coreProcessingAccepted:true},new Date('2026-12-05T00:00:00Z'));
     const profile={firstName:'New',lastName:'User',mobileNumber:'9000000003',emailId:'new@example.invalid',genderId:1,dob:'1990-01-01',countryId:1,provinceId:1,districtId:1,cityId:1,areaId:1,planId:1,legalAcceptance:consent};

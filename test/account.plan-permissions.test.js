@@ -20,7 +20,7 @@ test('caretaker cannot use the legacy plan-change endpoint for free or paid plan
   } finally { accounts.getProfile = original; plans.getActivePlanById = originalPlan; }
 });
 
-test('Patron Admin can leave a legacy caretaker plan without changing the account role or requiring payment for free', async () => {
+test('disabled plan controls cannot bypass preserved-access and patron-selection rules through the legacy endpoint', async () => {
   const original = accounts.getProfile, originalPlan = plans.getActivePlanById, originalUpdate = accounts.updatePlan;
   const originalFlag = process.env.PLAN_CONTROLS_ENABLED;
   process.env.PLAN_CONTROLS_ENABLED = 'false';
@@ -31,9 +31,10 @@ test('Patron Admin can leave a legacy caretaker plan without changing the accoun
     for (const roleCode of ['PTA', 'PTASelf', 'PTAFamily']) {
       accounts.getProfile = async () => ({ roleCode, planCode: 'CT_PRO' });
       const result = await service.updatePlan(7, 1);
-      assert.equal(result.IsSuccess, 1);
+      assert.equal(result.IsSuccess, 0);
+      assert.match(result.Message, /not enabled/);
     }
-    assert.deepEqual(updates, [[7, 1, null], [7, 1, null], [7, 1, null]]);
+    assert.deepEqual(updates, []);
   } finally {
     accounts.getProfile = original; plans.getActivePlanById = originalPlan; accounts.updatePlan = originalUpdate;
     if (originalFlag === undefined) delete process.env.PLAN_CONTROLS_ENABLED; else process.env.PLAN_CONTROLS_ENABLED = originalFlag;
@@ -68,7 +69,7 @@ test('patron members and unidentified roles cannot change the account owner plan
 test('transactional free-plan changes reject caretakers before any plan mutation', async () => {
   let rolledBack = false, released = false;
   const c = { beginTransaction: async () => {},
-    query: async sql => { assert.match(sql, /FROM UserMaster/); return [[{ MemberGroupID: 8, RoleCode: 'CT' }]]; },
+    query: async sql => { if(sql.startsWith('SET TRANSACTION')) return [[]]; assert.match(sql, /FROM UserMaster/); return [[{ MemberGroupID: 8, RoleCode: 'CT' }]]; },
     rollback: async () => { rolledBack = true; }, release: () => { released = true; } };
   await assert.rejects(changeToFree({ getConnection: async () => c }, 7, 4), e => e.status === 403);
   assert.equal(rolledBack, true); assert.equal(released, true);

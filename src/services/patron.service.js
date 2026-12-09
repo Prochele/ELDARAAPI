@@ -14,7 +14,8 @@ const createPatron = async (data) => {
 
 const getPatronList = async (userId, roleCode) => {
 
-  const patrons = await patronRepository.getPatronList(userId, roleCode);
+  if (!['PTA', 'PTASelf', 'PTAFamily', 'CT'].includes(roleCode)) return [];
+  const patrons = (await require('../billing/patronAccess').overviewForUser(require('../config/db'), {UserID:userId,RoleCode:roleCode})).active;
 
   return patrons;
 

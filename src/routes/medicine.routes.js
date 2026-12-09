@@ -17,9 +17,8 @@ router.post(
 router.post(
   '/log-status',
   authenticateSession,
-  // Expiry must not prevent logging an existing medicine intake. The patron
-  // authorisation check still applies; only the paid-feature gate is bypassed.
-  guard(resource('MedicineSchedule','ScheduleId',r=>r.body.scheduleId), { existingMedicineIntake: true }),
+  // Self intake remains available. Retained family records are view-only.
+  guard(resource('MedicineSchedule','ScheduleId',r=>r.body.scheduleId)),
   medicineController.logMedicineStatus
 );
 module.exports = router;

@@ -1,75 +1,10 @@
 const db = require('../config/db');
 
-const createPatron = async (data) => {
-  const {
-    ptaUserId,
-    firstName,
-    lastName,
-    mobileNumber,
-    emailId,
-    genderId,
-    dob,
-    countryId,
-    provinceId,
-    districtId,
-    cityId,
-    areaId
-  } = data;
-
-  const query = `
-    CALL sp_create_patron(
-      ?,?,?,?,?,?,
-      ?,?,?,?,?,?
-    )
-  `;
-
-  const params = [
-    ptaUserId,
-    firstName,
-    lastName,
-    mobileNumber,
-    emailId,
-    genderId,
-    dob,
-    countryId,
-    provinceId,
-    districtId,
-    cityId,
-    areaId
-  ];
-
-  const [rows] = await db.query(query, params);
-
-  return rows[0][0];
-};
+const createPatron = data => require('../billing/patronRegistration').createRegisteredPatron(db, data);
 
 const getPatronList = async (userId, roleCode) => {
 
-  if (roleCode === 'CT') {
-    const [rows] = await db.query(
-      `
-      SELECT DISTINCT
-        U.UserID,
-        U.FirstName,
-        U.LastName,
-        U.DOB,
-        TIMESTAMPDIFF(YEAR, U.DOB, CURDATE()) AS Age
-      FROM CaretakerPatronMapping CPM
-      INNER JOIN UserMaster U
-        ON U.UserID = CPM.PatronId
-      WHERE CPM.CaretakerId = ?
-        AND CPM.IsActive = TRUE
-        AND U.StatusID = 1
-        AND EXISTS(SELECT 1 FROM CareAssignment A WHERE A.PatronID=U.UserID AND A.CaretakerID=CPM.CaretakerId
-          AND A.State='active' AND A.FromDate<=DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+05:30'))
-          AND (A.ToDate IS NULL OR A.ToDate>=DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+05:30'))))
-      ORDER BY U.FirstName, U.LastName
-      `,
-      [userId]
-    );
-
-    return rows;
-  }
+  if (roleCode === 'CT') return require('../billing/patronAccess').assignedPatrons(db, userId);
 
   const sql = `CALL sp_get_patron_list(?)`;
 
@@ -105,12 +40,12 @@ const getPatronDetails = async (ptaUserId, patronId) => {
 
 const checkPatronLimit = async (ptaUserId) => {
 
-  const [rows] = await db.query(
-    `CALL sp_check_patron_limit(?)`,
-    [ptaUserId]
-  );
+  const access = await require('../billing/patronAccess').overview(db, ptaUserId);
+  return { PatronCount: access.activeCount, PatronLimit: access.patronLimit,
+    RegisteredPatronCount: access.registeredCount, PreviousPatronCount: access.previous.length,
+    LimitReached: !access.canAdd, RequiresPatronSelection: access.requiresSelection,
+    EffectivePlanCode: access.effectivePlanCode };
 
-  return rows[0][0];
 };
 
 module.exports = {

@@ -490,6 +490,7 @@ const createCareWorkflow = (pool) => {
       return tx(async (db) => {
         await lock(db, a.caretakerId);
         await ownedPatron(db, user, a.patronId);
+        await require('../billing/access').assertPaidFamilyWrite(db, user, a.patronId);
         await active(db, a.caretakerId, 'CT');
         if (await blocked(db, user.UserID, a.caretakerId)) v.fail('Contact is blocked', 403);
         const pair = await q(
@@ -541,6 +542,7 @@ const createCareWorkflow = (pool) => {
           if (a.fromDate < v.indiaDate())
             v.fail('Proposal start date has passed; request a new proposal', 409);
           await ownedPatron(db, { UserID: Number(a.ptaId), RoleCode: 'PTA' }, a.patronId);
+          await require('../billing/access').assertPaidFamilyWrite(db, { UserID: Number(a.ptaId), RoleCode: 'PTA' }, a.patronId);
           await active(db, a.ptaId, 'PTA');
           if (await blocked(db, a.ptaId, a.caretakerId)) v.fail('Contact is blocked', 403);
           await checkHours(

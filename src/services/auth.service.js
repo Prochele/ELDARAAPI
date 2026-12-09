@@ -119,6 +119,7 @@ const db = require('../config/db');
 const logger = require('../utils/logger.util');
 const emailUtil = require('../utils/email.util');
 const smsUtil = require('../utils/sms.util');
+const { validateLoginMobile } = require('../utils/loginMobile.util');
 
 const { normalizeIdentifier, parseReviewerAccounts } = require('../utils/reviewerLogin.util');
 
@@ -231,6 +232,9 @@ const prepareReviewerAttempt = async (identifier, otp) => {
 ================================= */
 
 const generateLoginOtp = async (mobileNumber) => {
+  const input = validateLoginMobile(mobileNumber);
+  if (input.error) return { success: false, ...input.error, data: null };
+  mobileNumber = input.mobileNumber;
 
   const reviewerOtpSet = await setReviewerOtp(mobileNumber);
 
@@ -286,6 +290,9 @@ const generateLoginOtp = async (mobileNumber) => {
 ================================= */
 
 const verifyLoginOtp = async (mobileNumber, otp) => {
+  const input = validateLoginMobile(mobileNumber);
+  if (input.error) return { success: false, ...input.error, data: null };
+  mobileNumber = input.mobileNumber;
 
   if (!await prepareReviewerAttempt(mobileNumber, otp)) {
     return { success: false, message: 'Invalid OTP' };
@@ -309,6 +316,9 @@ const verifyLoginOtp = async (mobileNumber, otp) => {
 ================================= */
 
 const authenticateUserService = async (loginData) => {
+  const input = validateLoginMobile(loginData?.identifier);
+  if (input.error) return { success: false, ...input.error, data: null };
+  loginData = { ...loginData, identifier: input.mobileNumber };
 
   logger.info('Authentication attempt');
 

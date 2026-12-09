@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {createWellnessService}=require('../src/services/wellness.service');
 
-test('expired medicine intake keeps ownership checks; new family writes stay blocked',async()=>{
+test('retained family medicine intake is view-only and ownership checks still apply',async()=>{
   const source=fs.readFileSync(require.resolve('../src/middlewares/careAccess.middleware'),'utf8');
   const module={exports:{}};let owns=true,paidChecks=0;
   const pool={query:async()=>[owns?[{UserID:2}]:[]]};
@@ -21,12 +21,12 @@ test('expired medicine intake keeps ownership checks; new family writes stay blo
     await guard(async()=>2,options)({user:{UserID:1,RoleCode:'PTA'},method:'POST'},response,error=>{if(error)throw error;continued=true;});
     return {status,continued};
   };
-  assert.deepEqual(await call({existingMedicineIntake:true}),{status:200,continued:true});
-  assert.equal(paidChecks,0);
+  assert.deepEqual(await call({existingMedicineIntake:true}),{status:402,continued:false});
+  assert.equal(paidChecks,1);
   assert.deepEqual(await call(),{status:402,continued:false});
   owns=false;
   assert.deepEqual(await call({existingMedicineIntake:true}),{status:403,continued:false});
-  assert.equal(paidChecks,1);
+  assert.equal(paidChecks,2);
 });
 
 test('expired and explicitly downgraded family wellness stays readable, self care stays writable',async()=>{
@@ -37,6 +37,9 @@ test('expired and explicitly downgraded family wellness stays readable, self car
     const sql=typeof query==='string'?query:query.sql;
     if(sql.includes('PM.PlanCode'))return [[owner]];
     if(sql.includes('SELECT DISTINCT P.UserID'))return [[{id:Number(args.at(-1)),name:'Existing account'}]];
+    if(sql.includes('SELECT U.MemberGroupID'))return [[{MemberGroupID:1,PlanCode:owner.planCode,MonthlyPrice:owner.monthlyPrice,PlanEndDate:owner.planEndDate}]];
+    if(sql.includes('SELECT U.UserID,U.FirstName'))return [[{UserID:2}]];
+    if(sql.includes('SELECT PatronIDs'))return [[]];
     if(sql.includes('SELECT P.MonthlyPrice'))return [[{MonthlyPrice:owner.monthlyPrice,PlanEndDate:owner.planEndDate}]];
     if(sql.includes('INSERT INTO WellnessCheckIn'))return [{insertId:10}];
     throw new Error(`Unexpected query: ${sql}`);

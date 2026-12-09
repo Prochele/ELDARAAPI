@@ -11,16 +11,17 @@ test('Wellness access, edits, deletion, assistance and retention against isolate
   const database = `wellness_test_${process.pid}`;
   const setup = await mysql.createConnection({ socketPath, user: 'root', multipleStatements: true });
   await setup.query(`CREATE DATABASE ${database}`); await setup.changeUser({ database });
-  await setup.query(`CREATE TABLE UserMaster(UserID BIGINT PRIMARY KEY,FirstName VARCHAR(100),LastName VARCHAR(100),MemberGroupID BIGINT,StatusID INT);
-    CREATE TABLE PlanMaster(PlanID INT PRIMARY KEY,PlanCode VARCHAR(30));
-    CREATE TABLE MemberGroupMaster(MemberGroupID BIGINT PRIMARY KEY,PlanID INT);
-    INSERT INTO PlanMaster VALUES(1,'PREMIUM'),(2,'BASIC');
-    INSERT INTO MemberGroupMaster VALUES(10,1),(20,1),(30,2);
+  await setup.query(`CREATE TABLE UserMaster(UserID BIGINT PRIMARY KEY,FirstName VARCHAR(100),LastName VARCHAR(100),MemberGroupID BIGINT,StatusID INT,DOB DATE DEFAULT NULL,CreatedOn DATETIME DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE PlanMaster(PlanID INT PRIMARY KEY,PlanCode VARCHAR(30),MonthlyPrice DECIMAL(10,2));
+    CREATE TABLE MemberGroupMaster(MemberGroupID BIGINT PRIMARY KEY,PlanID INT,PlanEndDate DATETIME);
+    CREATE TABLE PatronPlanSelection(MemberGroupID BIGINT PRIMARY KEY,PatronIDs JSON,UpdatedAt DATETIME);
+    INSERT INTO PlanMaster VALUES(1,'PREMIUM',799),(2,'BASIC',0);
+    INSERT INTO MemberGroupMaster VALUES(10,1,'2030-01-01'),(20,1,'2030-01-01'),(30,2,NULL);
     CREATE TABLE RoleMaster(RoleID INT PRIMARY KEY,RoleCode VARCHAR(20));
     CREATE TABLE UserRoleMapping(UserID BIGINT,RoleID INT,IsActive INT);
     CREATE TABLE CareAssignment(ID BIGINT PRIMARY KEY,PatronID BIGINT,CaretakerID BIGINT,State VARCHAR(20),FromDate DATE,ToDate DATE);
     INSERT INTO RoleMaster VALUES(1,'PTA'),(2,'PT'),(3,'CT'),(4,'PTASelf'),(5,'PTAFamily');
-    INSERT INTO UserMaster VALUES(1,'Admin','One',10,1),(2,'Patron','One',10,1),(3,'Caretaker','One',20,1),
+    INSERT INTO UserMaster(UserID,FirstName,LastName,MemberGroupID,StatusID) VALUES(1,'Admin','One',10,1),(2,'Patron','One',10,1),(3,'Caretaker','One',20,1),
       (4,'Admin','Other',20,1),(5,'Patron','Other',20,1),(6,'Admin','SameGroup',10,1),(7,'Inactive','Patron',10,0),
       (8,'Patron','Unassigned',10,1),(9,'Caretaker','Unassigned',NULL,1),(10,'Self','Admin',10,1),(11,'Family','Admin',10,1),
       (13,'Basic','Admin',30,1),(14,'Former','ManagedPatron',30,1);
@@ -41,10 +42,10 @@ test('Wellness access, edits, deletion, assistance and retention against isolate
       assert.deepEqual((await service.patrons(patron)).items.map(p => p.id), [2]);
       assert.deepEqual((await service.patrons(ct)).items.map(p => p.id), [2]);
       assert.deepEqual((await service.patrons({ UserID: 9, RoleCode: 'CT' })).items, []);
-      assert.deepEqual((await service.patrons({ UserID: 10, RoleCode: 'PTASelf' })).items.map(p => p.id), [10]);
+      assert.deepEqual((await service.patrons({ UserID: 10, RoleCode: 'PTASelf' })).items.map(p => p.id), [2,8,10]);
       assert.deepEqual((await service.patrons({ UserID: 11, RoleCode: 'PTAFamily' })).items.map(p => p.id), [2, 8, 11]);
       assert.deepEqual((await service.patrons({ UserID: 13, RoleCode: 'PTA' })).items.map(p => p.id), [13]);
-      await rejected(service.overview({ UserID: 13, RoleCode: 'PTA' }, 14), 403);
+      assert.equal((await service.overview({ UserID:13,RoleCode:'PTA' },14)).patron.canWrite,false);
       for (const id of [3, 4, 5, 6, 7]) await rejected(service.overview(admin, id), 403);
       for (const id of [1, 5, 6, 8]) await rejected(service.overview(ct, id), 403);
       await rejected(service.overview(patron, 1), 403);
@@ -122,6 +123,14 @@ test('Wellness access, edits, deletion, assistance and retention against isolate
         assert.equal((await fetch(`${base}/patrons/5`, { headers: { authorization: 'ct' } })).status, 403);
         assert.equal((await fetch(`${base}/patrons/2/check-ins`, { method: 'POST', headers: { authorization: 'ct', 'content-type': 'application/json' }, body: JSON.stringify({ ...fields, date: '2026-11-23', RoleCode: 'PTA' }) })).status, 403);
       } finally { await new Promise(resolve => server.close(resolve)); }
+    });
+    await t.test('expired family patrons leave caretaker working lists but their existing Wellness stays readable',async()=>{
+      await pool.query("UPDATE MemberGroupMaster SET PlanEndDate='2020-01-01' WHERE MemberGroupID=10");
+      try {
+        assert.deepEqual((await service.patrons(ct)).items,[]);
+        assert.equal((await service.overview(ct,2)).patron.canWrite,false);
+        await rejected(service.create(admin,2,{...fields,date:'2026-11-23'}),402);
+      } finally { await pool.query("UPDATE MemberGroupMaster SET PlanEndDate='2030-01-01' WHERE MemberGroupID=10"); }
     });
     await t.test('ended assignments immediately deny subsequent Wellness requests', async () => {
       await pool.query("UPDATE CareAssignment SET State='ended' WHERE ID=1");

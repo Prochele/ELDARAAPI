@@ -1,51 +1,38 @@
-const { enabled, expiredPaid } = require("./domain");
-// Expiry changes paid capabilities, never authentication or access to existing records.
-const requirePaidAccess = async (req, res, next) => {
-  if (!enabled() && !require('./planChanges').enabled()) return next();
+const { entitlement, overviewForUser, ownerPlan } = require("./patronAccess");
+const { fail } = require("./domain");
+// Standard is a free family plan; Basic and expired paid plans allow Self only.
+const requirePatronRegistration = async (req, res, next) => {
   try {
-    const [rows] = await require("../config/db").query(
-      `SELECT P.MonthlyPrice,M.PlanEndDate${require('./planChanges').enabled()?',P.PlanCode':''} FROM UserMaster U JOIN MemberGroupMaster M ON M.MemberGroupID=U.MemberGroupID JOIN PlanMaster P ON P.PlanID=M.PlanID WHERE U.UserID=?`,
-      [req.user.UserID]
-    );
-    if (
-      (enabled() && expiredPaid(rows[0]?.MonthlyPrice,rows[0]?.PlanEndDate)) ||
-      (require('./planChanges').enabled() && rows[0]?.PlanCode === 'BASIC')
-    )
-      return res.status(402).json({
-        success: false,
-        message:
-          "A current paid family plan is required for this feature. Open Change Plan to continue.",
-        code: "PLAN_EXPIRED",
-      });
+    const plan = await ownerPlan(require("../config/db"), req.user.UserID);
+    if (entitlement(plan).patronLimit === 0)
+      return res
+        .status(402)
+        .json({
+          success: false,
+          code: "PLAN_LIMIT",
+          message:
+            "Your current plan allows Self only. Open Change Plan for family access.",
+        });
     next();
-  } catch (e) {
-    next(e);
+  } catch (error) {
+    next(error);
   }
 };
-module.exports = { requirePaidAccess };
-
-// Reading existing family records remains available after expiry. New paid family
-// actions must be rejected on the server even if an older app exposes the button.
 const assertPaidFamilyWrite = async (pool, user, patronId) => {
   if (
-    (!enabled() && !require('./planChanges').enabled()) ||
-    user.RoleCode !== "PTA" ||
+    !["PTA", "PTASelf", "PTAFamily", "CT"].includes(user.RoleCode) ||
     Number(user.UserID) === Number(patronId)
   )
     return;
-  const [rows] = await pool.query(
-    `SELECT P.MonthlyPrice,M.PlanEndDate${require('./planChanges').enabled()?',P.PlanCode':''} FROM UserMaster U JOIN MemberGroupMaster M ON M.MemberGroupID=U.MemberGroupID JOIN PlanMaster P ON P.PlanID=M.PlanID WHERE U.UserID=?`,
-    [user.UserID]
-  );
-  if (
-    (enabled() && expiredPaid(rows[0]?.MonthlyPrice,rows[0]?.PlanEndDate)) ||
-      (require('./planChanges').enabled() && rows[0]?.PlanCode === 'BASIC')
-  ) {
-    const error = new Error(
-      "A current paid family plan is required to manage family health records. Existing records remain available to view."
+  const access = await overviewForUser(pool, user);
+  if (!access.active.some((p) => Number(p.UserID) === Number(patronId)))
+    fail(
+      "View only — this patron is outside your current plan. Change your plan or active patron selection to manage their records.",
+      402
     );
-    error.status = 402;
-    throw error;
-  }
 };
-module.exports.assertPaidFamilyWrite = assertPaidFamilyWrite;
+module.exports = {
+  requirePatronRegistration,
+  requirePaidAccess: requirePatronRegistration,
+  assertPaidFamilyWrite,
+};

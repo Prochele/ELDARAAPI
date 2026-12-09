@@ -274,7 +274,7 @@ test('reviewer final login seeds the reusable OTP before authenticating normally
   try {
     await withReviewerEnv(async () => {
       const result = await authService.authenticateUserService({
-        identifier: 'reviewer@example.com',
+        identifier: '9000000000',
         otp: '123456',
         deviceUUID: 'PLAY-REVIEW',
         platform: 'ANDROID',
@@ -292,4 +292,16 @@ test('reviewer final login seeds the reusable OTP before authenticating normally
     db.query = originalQuery;
     authRepository.authenticateUserRepo = originalAuthenticate;
   }
+});
+
+test('configured reviewer email aliases cannot be used to log in; reviewer phone codes are unchanged',async()=>{
+  const original=db.query;
+  db.query=async()=>assert.fail('An email alias must be rejected before a reviewer OTP is seeded');
+  try {
+    await withAccountReviewers(async()=>{
+      for(const attempt of [()=>authService.generateLoginOtp('caretaker@example.invalid'),()=>authService.verifyLoginOtp('caretaker@example.invalid','222222'),()=>authService.authenticateUserService({identifier:'caretaker@example.invalid',otp:'222222'})]){
+        const result=await attempt(); assert.equal(result.success,false); assert.equal(result.code,'EMAIL_LOGIN_UNSUPPORTED');
+      }
+    });
+  } finally {db.query=original;}
 });
