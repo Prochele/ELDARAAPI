@@ -35,7 +35,7 @@ const socket = process.env.BILLING_TEST_SOCKET;
   try {
     await pool.query(`
       CREATE TABLE PlanMaster(PlanID INT PRIMARY KEY,PlanCode VARCHAR(50),PlanName VARCHAR(100),MonthlyPrice DECIMAL(10,2),IsActive BIT DEFAULT 1,MaxPTProfiles INT);
-      CREATE TABLE MemberGroupMaster(MemberGroupID BIGINT PRIMARY KEY,PlanID INT,PlanStartDate DATETIME(3),PlanEndDate DATETIME(3),IsPlanActive BIT,AutoRenewal BIT,IsActive BIT,UpdatedBy BIGINT,UpdatedDate DATETIME);
+      CREATE TABLE MemberGroupMaster(MemberGroupID BIGINT PRIMARY KEY,PlanID INT,PlanStartDate DATETIME(3),PlanEndDate DATETIME(3) NOT NULL,IsPlanActive BIT,AutoRenewal BIT,IsActive BIT,UpdatedBy BIGINT,UpdatedDate DATETIME);
       CREATE TABLE UserMaster(UserID BIGINT AUTO_INCREMENT PRIMARY KEY,FirstName VARCHAR(100),LastName VARCHAR(100),MobileNumber VARCHAR(15) UNIQUE,EmailID VARCHAR(150) UNIQUE,GenderID INT,DOB DATE,StatusID INT,GeoMappingID INT,MemberGroupID BIGINT,CreatedOn DATETIME);
       CREATE TABLE UserRoleMapping(UserID BIGINT,RoleID INT,IsActive BIT,CreatedOn DATETIME);
       CREATE TABLE RoleMaster(RoleID INT PRIMARY KEY,RoleCode VARCHAR(20));
@@ -47,13 +47,30 @@ const socket = process.env.BILLING_TEST_SOCKET;
       INSERT INTO PlanMaster VALUES(1,'BASIC','Self',0,1,99),(2,'STANDARD','Family',0,1,99),(3,'PREMIUM','Premium',799,1,99);
       INSERT INTO RoleMaster VALUES(1,'PT'),(2,'PTA'),(3,'CT');
       INSERT INTO GeoMappingDetails VALUES(1,1,1,1,1,1);
-      INSERT INTO MemberGroupMaster VALUES(1,3,'2026-12-09','2030-01-01',1,0,1,NULL,NULL),(2,2,'2026-12-09',NULL,1,0,1,NULL,NULL);
+      INSERT INTO MemberGroupMaster VALUES(1,3,'2026-12-09','2030-01-01',1,0,1,NULL,NULL),(2,2,'2026-12-09','2030-01-01',1,0,1,NULL,NULL);
       INSERT INTO UserMaster(UserID,FirstName,LastName,MobileNumber,StatusID,GeoMappingID,MemberGroupID) VALUES(1,'First','Owner','9000000001',1,1,1),(2,'Other','Owner','9000000002',1,1,2);
       INSERT INTO UserRoleMapping VALUES(1,2,1,UTC_TIMESTAMP()),(1,1,1,UTC_TIMESTAMP()),(2,2,1,UTC_TIMESTAMP());
     `);
     await applyMigration(pool); await applyMigration(pool);
     for (const name of ['2026-12-03-india-billing.sql','2026-12-05-privacy-controls.sql','2026-12-06-resumable-paid-access.sql'])
       await pool.query(fs.readFileSync(path.resolve(__dirname, '../../ELDARADB/MIGRATIONS', name), 'utf8'));
+    await t.test('legacy non-null expiry rejects a downgrade atomically; migration preserves dates and precision and can be rerun', async () => {
+      const [before] = await pool.query('SELECT MemberGroupID,PlanID,PlanStartDate,PlanEndDate FROM MemberGroupMaster ORDER BY MemberGroupID');
+      const warning = {noticeVersion:POLICY_VERSION,planCode:'PREMIUM',planEndDate:before[0].PlanEndDate};
+      await assert.rejects(changes.changeToFree(pool,1,2,warning), e=>e.code==='ER_BAD_NULL_ERROR');
+      const [unchanged] = await pool.query('SELECT MemberGroupID,PlanID,PlanStartDate,PlanEndDate FROM MemberGroupMaster ORDER BY MemberGroupID');
+      assert.deepEqual(unchanged,before);
+      for (const table of ['BillingAccessReset','PlanChangeEvent','PatronPlanSelection']) {
+        const [[row]] = await pool.query('SELECT COUNT(*) n FROM '+table);
+        assert.equal(row.n,0,table+' must roll back with the rejected downgrade');
+      }
+      const migration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-10-free-plan-expiry-nullable.sql'),'utf8');
+      await pool.query(migration); await pool.query(migration);
+      const [after] = await pool.query('SELECT MemberGroupID,PlanID,PlanStartDate,PlanEndDate FROM MemberGroupMaster ORDER BY MemberGroupID');
+      assert.deepEqual(after,before);
+      const [[column]]=await pool.query("SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MemberGroupMaster' AND COLUMN_NAME='PlanEndDate'");
+      assert.equal(column.IS_NULLABLE,'YES'); assert.equal(column.COLUMN_TYPE,'datetime(3)');
+    });
     let contact = 20;
     const input = owner => ({ ptaUserId: owner, firstName: 'Fixture', lastName: 'Patron', mobileNumber: `900000${String(++contact).padStart(4,'0')}`, emailId: `patron${contact}@example.invalid`, countryId:1,provinceId:1,districtId:1,cityId:1,areaId:1 });
     await t.test('Premium admits five concurrent registrations and rejects the sixth; Self is additional', async () => {
