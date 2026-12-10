@@ -54,6 +54,7 @@ const ensurePaymentTransactionColumns = async () => {
   await addColumnIfMissing('FailureSource', 'FailureSource VARCHAR(100) NULL');
   await addColumnIfMissing('ProviderErrorRaw', 'ProviderErrorRaw TEXT NULL');
   await addColumnIfMissing('FailedOn', 'FailedOn DATETIME NULL');
+  await addColumnIfMissing('PricingJSON', 'PricingJSON JSON NULL');
 };
 
 const createTransaction = async (data) => {
@@ -71,9 +72,10 @@ const createTransaction = async (data) => {
       FirstName,
       LastName,
       MobileNumber,
-      EmailID
+      EmailID,
+      PricingJSON
     )
-    VALUES (?, 'RAZORPAY', ?, ?, ?, 'CREATED', ?, ?, ?, ?)
+    VALUES (?, 'RAZORPAY', ?, ?, ?, 'CREATED', ?, ?, ?, ?, ?)
     `,
     [
       data.planId,
@@ -84,6 +86,7 @@ const createTransaction = async (data) => {
       data.lastName || null,
       data.mobileNumber || null,
       data.emailId || null,
+      data.pricing ? JSON.stringify(data.pricing) : null,
     ]
   );
 
@@ -187,7 +190,18 @@ const markTransactionUsed = async (paymentTransactionId, userId, memberGroupId) 
   );
 };
 
+const getBillingAddress = async (payload, userId) => {
+  const [rows] = userId ? await db.query(`SELECT C.CountryCode,V.ProvinceName FROM UserMaster U
+    JOIN GeoMappingDetails G ON G.GeoMappingID=U.GeoMappingID JOIN CountryMaster C ON C.CountryID=G.CountryID
+    JOIN ProvinceMaster V ON V.ProvinceID=G.ProvinceID WHERE U.UserID=? AND U.StatusID=1`, [userId]) :
+    await db.query(`SELECT C.CountryCode,V.ProvinceName FROM GeoMappingDetails G
+    JOIN CountryMaster C ON C.CountryID=G.CountryID JOIN ProvinceMaster V ON V.ProvinceID=G.ProvinceID
+    WHERE G.CountryID=? AND G.ProvinceID=? AND G.DistrictID=? AND G.CityID=? AND G.AreaID=? LIMIT 1`,
+      [payload.countryId, payload.provinceId, payload.districtId, payload.cityId, payload.areaId]);
+  return rows[0] || null;
+};
 module.exports = {
+  getBillingAddress,
   createTransaction,
   getVerifiedUnusedTransaction,
   markTransactionFailed,

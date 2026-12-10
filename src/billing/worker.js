@@ -1,5 +1,6 @@
 const { enabled } = require("./domain");
 const { parse } = require("./repository");
+const pricing = require("./pricing");
 const createBillingWorker = ({
   repository: r,
   google,
@@ -16,9 +17,10 @@ const createBillingWorker = ({
         } catch (e) {
           if (e.remoteStatus !== 409) throw e;
           const existing = await google.reported(p.IntentID);
+          const expected = pricing.amounts(p);
           if (
-            existing.originalPreTaxAmount?.priceMicros !==
-            String(p.AmountPaise * 10000)
+            existing.originalPreTaxAmount?.priceMicros !== pricing.micros(expected.basePaise).priceMicros ||
+            String(existing.originalTaxAmount?.priceMicros || '0') !== pricing.micros(expected.taxPaise).priceMicros
           )
             throw new Error("Reporting conflict");
         }
@@ -28,6 +30,9 @@ const createBillingWorker = ({
         );
       }
       if (p.RefundAmountPaise > Number(p.ReportedRefundPaise || 0)) {
+        const original = pricing.amounts(p);
+        const refunded = pricing.allocate(original, Number(p.RefundAmountPaise));
+        const previouslyRefunded = pricing.allocate(original, Number(p.ReportedRefundPaise || 0));
         try {
           await google.refund(p.IntentID, {
             refundTime: new Date(p.RefundedAt || new Date()).toISOString(),
@@ -36,22 +41,16 @@ const createBillingWorker = ({
               : {
                   partialRefund: {
                     refundId: `refund-${p.RefundAmountPaise}`,
-                    refundPreTaxAmount: {
-                      priceMicros: String(
-                        (p.RefundAmountPaise -
-                          Number(p.ReportedRefundPaise || 0)) *
-                          10000
-                      ),
-                      currency: "INR",
-                    },
+                    refundPreTaxAmount: pricing.micros(refunded.basePaise - previouslyRefunded.basePaise),
+                    refundTaxAmount: pricing.micros(refunded.taxPaise - previouslyRefunded.taxPaise),
                   },
                 }),
           });
         } catch (e) {
           const reported = await google.reported(p.IntentID);
           if (
-            Number(reported.currentPreTaxAmount?.priceMicros) !==
-            (p.AmountPaise - p.RefundAmountPaise) * 10000
+            Number(reported.currentPreTaxAmount?.priceMicros) !== (original.basePaise - refunded.basePaise) * 10000 ||
+            Number(reported.currentTaxAmount?.priceMicros || 0) !== (original.taxPaise - refunded.taxPaise) * 10000
           )
             throw e;
         }
@@ -167,13 +166,16 @@ const createBillingWorker = ({
       );
       if (!claim.affectedRows) continue;
       try {
+        const priceSnapshot = pricing.validate(p.PricingJSON, p.AmountPaise);
+        const invoiceNumber = priceSnapshot ? await r.issueInvoiceNumber(`billing:${p.PurchaseID}`, p.PaidAt) : `INV-${p.PurchaseID}`;
         await sendInvoice({
+          pricing: priceSnapshot,
           toEmail: p.EmailID,
           firstName: p.FirstName,
           lastName: p.LastName,
           mobileNumber: p.MobileNumber,
           planName: `ELDARA ${p.PlanName} — one month, manual renewal`,
-          invoiceNumber: `INV-${p.PurchaseID}`,
+          invoiceNumber,
           paymentTransactionId: p.PurchaseID,
           amountPaise: p.AmountPaise,
           currency: "INR",

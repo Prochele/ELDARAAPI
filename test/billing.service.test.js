@@ -178,6 +178,7 @@ test("Razorpay order creation recovers an existing receipt after a response was 
       ExpiresAt: new Date("2030-01-01"),
     }),
     withLock: async (id, fn) => fn(),
+    getAccount: async () => ({ MonthlyPrice: 0 }),
     attachRazorpay: async () => ({
       ...intent,
       ProviderOrderID: "recovered-order",

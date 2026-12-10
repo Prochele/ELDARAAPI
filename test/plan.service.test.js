@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const planRepository = require('../src/repositories/plan.repository');
 const planService = require('../src/services/plan.service');
 
-test('listActivePlans returns numeric database prices', async () => {
+test('listActivePlans returns the tax-inclusive total and the original base price', async () => {
   const original = planRepository.listActivePlans;
 
   planRepository.listActivePlans = async () => [
@@ -20,8 +20,10 @@ test('listActivePlans returns numeric database prices', async () => {
   try {
     const plans = await planService.listActivePlans();
 
-    assert.equal(plans[0].MonthlyPrice, 799);
+    assert.equal(plans[0].MonthlyPrice, 942.82);
     assert.equal(plans[0].YearlyPrice, 5999);
+    assert.equal(plans[0].BaseMonthlyPrice, 799);
+    assert.equal(plans[0].Pricing.taxPaise, 14382);
   } finally {
     planRepository.listActivePlans = original;
   }

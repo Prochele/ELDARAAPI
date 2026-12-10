@@ -55,6 +55,8 @@ suite("billing migration and transactions on disposable MySQL", async (t) => {
       "utf8"
     );
     await pool.query(migration);
+    const gstMigration = fs.readFileSync(require('node:path').resolve(__dirname, '../../ELDARADB/MIGRATIONS/2026-12-10-gst-pricing.sql'), 'utf8');
+    await pool.query(gstMigration); await pool.query(gstMigration);
     await pool.query(migration);
     const create = async (overrides = {}) => {
       const id = randomUUID();
@@ -266,6 +268,27 @@ suite("billing migration and transactions on disposable MySQL", async (t) => {
         assert.equal(sent, 1);
       }
     );
+    await t.test('GST snapshots survive settlement and migration reruns; invoice numbers are consecutive and idempotent', async () => {
+      const pricing = require('../src/billing/pricing');
+      const quote = pricing.snapshot(pricing.quote(799), { CountryCode: 'IN', ProvinceName: 'Tamil Nadu' }, { BILLING_SERVICE_SAC: '999999' });
+      const i = await create({ amount: 94282, pricing: quote });
+      await r.apply(i.IntentID, { ...receipt('gst-snapshot'), provider: 'RAZORPAY', orderId: 'gst-order' });
+      const purchase = await r.one('SELECT * FROM BillingPurchase WHERE IntentID=?', [i.IntentID]);
+      assert.equal(purchase.AmountPaise, 94282);
+      assert.equal(pricing.validate(purchase.PricingJSON).basePaise, 79900);
+      await pool.query(gstMigration);
+      assert.equal(pricing.validate((await r.getIntent(i.IntentID)).PricingJSON).taxPaise, 14382);
+      const old = await r.one('SELECT * FROM BillingPurchase WHERE PricingJSON IS NULL LIMIT 1');
+      assert.equal(old.AmountPaise, 79900);
+      assert.equal(pricing.amounts(old).taxPaise, 0);
+      const numbers = await Promise.all(Array.from({ length: 10 }, (_, j) => r.issueInvoiceNumber(`synthetic:${j}`, '2026-12-10T00:00:00Z')));
+      assert.equal(new Set(numbers).size, 10);
+      assert.deepEqual([...numbers].sort(), Array.from({ length: 10 }, (_, j) => `E2627-${String(j+1).padStart(9, '0')}`));
+      assert.equal(await r.issueInvoiceNumber('synthetic:0', '2026-12-10T00:00:00Z'), numbers[0]);
+      const same = await Promise.all(Array.from({ length: 5 }, () => r.issueInvoiceNumber('synthetic:same', '2026-12-10T00:00:00Z')));
+      assert.equal(new Set(same).size, 1); assert.equal(same[0], 'E2627-000000011');
+      assert.equal(await r.issueInvoiceNumber('synthetic:april', '2027-03-31T18:30:00Z'), 'E2728-000000001');
+    });
   } finally {
     await pool.end();
     await admin.query(`DROP DATABASE ${database}`);

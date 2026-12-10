@@ -31,6 +31,21 @@ const addMonth = (value) => {
 };
 const renewalEnd = (expiry, paidAt) =>
   addMonth(expiry && new Date(expiry) > new Date(paidAt) ? expiry : paidAt);
+// Block new checkout while paid time remains. Receipt verification/recovery
+// must stay available so an already-captured payment is never discarded.
+const assertRenewalAllowed = (account, now = new Date()) => {
+  if (!(Number(account?.MonthlyPrice ?? account?.monthlyPrice) > 0)) return;
+  const value = account?.PlanEndDate ?? account?.planEndDate;
+  const end = value ? new Date(value) : null;
+  if (!end || !Number.isFinite(end.getTime()))
+    fail('Your paid expiry date could not be confirmed. Contact info@prochele.com before paying again.', 409);
+  if (end > now) {
+    const date = end.toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+    }).replace(/\//g, '-');
+    fail(`Your paid plan is active until ${date}. No payment is needed. You can renew after expiry.`, 409);
+  }
+};
 const products = () => {
   let result;
   try {
@@ -163,6 +178,7 @@ module.exports = {
   email,
   addMonth,
   renewalEnd,
+  assertRenewalAllowed,
   products,
   productFor,
   planStatus,

@@ -45,6 +45,8 @@ test('privacy and downgrade controls on a disposable MySQL database',{skip:!sock
     await pool.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-03-india-billing.sql'),'utf8'));
     const migration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-05-privacy-controls.sql'),'utf8');
     await pool.query(migration);await pool.query(migration);
+    const gstMigration = fs.readFileSync(require('node:path').resolve(__dirname, '../../ELDARADB/MIGRATIONS/2026-12-10-gst-pricing.sql'), 'utf8');
+    await pool.query(gstMigration); await pool.query(gstMigration);
     const resumeMigration=fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-06-resumable-paid-access.sql'),'utf8');
     await pool.query(resumeMigration);await pool.query(resumeMigration);
     await pool.query(fs.readFileSync(path.resolve(__dirname,'../../ELDARADB/MIGRATIONS/2026-12-09-patron-plan-access.sql'),'utf8').split('-- Compatibility protection')[0]);

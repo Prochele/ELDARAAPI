@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const pricing = require('../billing/pricing');
 const env = require('../config/env');
 const emailUtil = require('../utils/email.util');
 const paymentRepository = require('../repositories/payment.repository');
@@ -12,9 +13,14 @@ const assertRazorpayConfig = () => {
   }
 };
 
-const createRazorpayOrder = async (payload) => {
+const createRazorpayOrder = async (payload, userId) => {
   if (process.env.BILLING_LEGACY_CHECKOUT_DISABLED === 'true') {
     throw new Error('Please update ELDARA to use Google Play payment choice.');
+  }
+  if (userId) {
+    const account = await require('../repositories/account.repository').getProfile(userId);
+    if (!account) throw new Error('Account plan could not be confirmed. Please sign in again.');
+    require('../billing/domain').assertRenewalAllowed(account);
   }
   assertRazorpayConfig();
 
@@ -30,13 +36,18 @@ const createRazorpayOrder = async (payload) => {
     throw new Error('The selected plan is unavailable');
   }
 
-  const amountPaise = Math.round(Number(plan.MonthlyPrice) * 100);
+  const quote = pricing.quote(plan.MonthlyPrice);
+  pricing.assertQuote(payload, quote);
+  const priceSnapshot = pricing.snapshot(quote, await paymentRepository.getBillingAddress(payload, userId));
+  pricing.assertInvoiceReady(priceSnapshot);
+  const amountPaise = quote.totalPaise;
 
   if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
     throw new Error('The selected plan does not require payment');
   }
 
   const currency = getCurrency();
+  if (currency !== 'INR') throw new Error('Indian plan payments must use INR.');
   const receipt = `plan_${plan.PlanID}_${Date.now()}`;
 
   const response = await fetch('https://api.razorpay.com/v1/orders', {
@@ -64,7 +75,10 @@ const createRazorpayOrder = async (payload) => {
     throw new Error(order?.error?.description || 'Unable to create Razorpay order');
   }
 
+  if (order.amount !== amountPaise || order.currency !== currency || !order.id)
+    throw new Error('The payment order does not match the reviewed total. Please contact support before paying.');
   const paymentTransactionId = await paymentRepository.createTransaction({
+    pricing: priceSnapshot,
     planId: plan.PlanID,
     orderId: order.id,
     amountPaise,
@@ -76,6 +90,7 @@ const createRazorpayOrder = async (payload) => {
   });
 
   return {
+    pricing: priceSnapshot,
     keyId: env.RAZORPAY_KEY_ID,
     orderId: order.id,
     amount: amountPaise,
@@ -135,9 +150,13 @@ const verifyPayment = async (payload) => {
   }
 
   try {
+    const priceSnapshot = pricing.validate(transaction.PricingJSON, transaction.AmountPaise);
+    const invoiceNumber = priceSnapshot ? await require('../billing/invoice').issueInvoiceNumber(
+      require('../config/db'), `legacy:${transaction.PaymentTransactionID}`, transaction.VerifiedOn) : `INV-${transaction.PaymentTransactionID}`;
     await emailUtil.sendPlanInvoiceEmail({
+      pricing: priceSnapshot,
       toEmail: transaction.EmailID,
-      invoiceNumber: `INV-${transaction.PaymentTransactionID}`,
+      invoiceNumber,
       paymentTransactionId: transaction.PaymentTransactionID,
       firstName: transaction.FirstName,
       lastName: transaction.LastName,
