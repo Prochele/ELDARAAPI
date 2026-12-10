@@ -1,6 +1,7 @@
 // Monetary values are integer paise. PlanMaster stores the price BEFORE GST.
 const VERSION = "in-gst18-exclusive-v1";
 const RATE = 1800;
+const billingError = (message, status = 409) => Object.assign(new Error(message), { status });
 const merchant = {
   name: "PROCHELE SOFTWARE SOLUTIONS PRIVATE LIMITED",
   gstin: "33AAQCP1913L1Z7",
@@ -32,11 +33,11 @@ const quote = (monthlyPrice) => {
 const assertQuote = (payload, pricing) => {
   // An older client must refresh/update before accepting a new tax-inclusive price.
   if (payload.pricingVersion !== VERSION)
-    throw new Error(
+    throw billingError(
       "Please update ELDARA, then review the total including GST before paying."
     );
   if (payload.expectedAmountPaise !== pricing.totalPaise)
-    throw new Error(
+    throw billingError(
       "The plan price has changed. Refresh the plans and review the total including GST before paying."
     );
 };
@@ -45,8 +46,8 @@ const snapshot = (pricing, address, env = process.env) => {
     address?.CountryCode !== "IN" ||
     !String(address.ProvinceName || "").trim()
   )
-    throw new Error(
-      "An Indian billing state is required before payment. Please update your address."
+    throw billingError(
+      "An Indian billing state is required before payment. Please update your address.", 400
     );
   return {
     ...pricing,
@@ -62,8 +63,8 @@ const snapshot = (pricing, address, env = process.env) => {
 };
 const assertInvoiceReady = (pricing) => {
   if (!pricing.sac)
-    throw new Error(
-      "Payments are temporarily unavailable while tax details are being updated. Please try again later."
+    throw billingError(
+      "Payments are temporarily unavailable while tax details are being updated. Please try again later.", 503
     );
 };
 const parse = (value) =>

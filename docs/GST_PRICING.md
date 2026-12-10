@@ -4,9 +4,11 @@ New monthly Premium quotes use the PlanMaster base price ₹799.00, GST at 18% �
 
 The merchant GSTIN is 33AAQCP1913L1Z7, registered from 7 December 2026 according to the supplied registration certificate. The certificate does not state a service classification code. The owner selected SAC 998439 (Other on-line content n.e.c.) for ELDARA Premium subscriptions. BILLING_SERVICE_SAC is configured locally as 998439 and documented in .env.example; it remains an explicit deployment setting. This records the owner’s classification decision and does not claim an independent tax determination. New checkout refuses to proceed if the deployment setting is missing or invalid; existing receipt recovery remains available. The synthetic code 999999 appears only in tests and must never be used in production. The supplied HSN/SAC directory and its software search result are not accountant confirmation of the subscription classification.
 
-## Deployment prerequisites — not performed
+## Deployment status and merchant setup
 
-Apply the additive 2026-12-10-gst-pricing.sql migration after the India billing migration. It adds nullable pricing snapshots and the invoice sequence tables; it does not rewrite historical payments or account expiry dates. Use the owner-selected BILLING_SERVICE_SAC=998439 when deployment is separately approved. Review invoice setup with the auditor. Configure the Google Play Indian prepaid monthly product at the final tax-inclusive ₹942.82; never add 18% again to that total. Submit the merchant GSTIN in the relevant payments profile. Obtain separate approval for deployment, store price changes and release builds. Current local changes do not activate any live tax collection.
+The owner-approved Railway deployment on 10 December 2026 applied the additive 2026-12-10-gst-pricing.sql migration and set BILLING_SERVICE_SAC=998439. The migration adds nullable pricing snapshots and the invoice sequence tables; production integrity checks confirm historical payments and account expiry dates were preserved. The live catalog exposes ₹799.00 + ₹143.82 GST = ₹942.82. The separately approved Google Play Indian prepaid monthly price was saved and read back as ₹942.82; never add 18% again to that total. See DEPLOYMENT_STATUS_2026-12-10.md for deployment evidence and scope.
+
+Review invoice setup with the auditor and submit the merchant GSTIN in the relevant payments profile. That profile was not edited in this rollout; the Play pricing screen still shows “No VAT.” A saved final price does not verify Google's GST merchant configuration. Release builds require separate approval and remain unbuilt.
 
 ## Settlement and recovery
 

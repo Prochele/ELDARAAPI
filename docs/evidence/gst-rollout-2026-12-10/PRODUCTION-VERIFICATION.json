@@ -1,0 +1,47 @@
+{
+  "verifiedAt": "2026-12-10T05:52:12.302Z",
+  "status": "PASS",
+  "deploymentId": "96fde141-c9bc-4ce1-8512-2ee93f4de937",
+  "health": {
+    "http": 200,
+    "status": "UP"
+  },
+  "premium": {
+    "base": 799,
+    "gstPercent": 18,
+    "gst": 143.82,
+    "total": 942.82,
+    "currency": "INR",
+    "sac": "998439"
+  },
+  "freePlansUnchanged": true,
+  "authenticatedEndpointGuards": [
+    {
+      "path": "/api/account/profile",
+      "status": 401
+    },
+    {
+      "path": "/api/patron/access",
+      "status": 401
+    },
+    {
+      "path": "/api/care/contacts",
+      "status": 401
+    },
+    {
+      "path": "/api/billing/restore-play",
+      "status": 401
+    }
+  ],
+  "olderCheckoutBlockedWithoutOrderCreation": true,
+  "existingPaymentsAndPlanDatesUnchanged": true,
+  "mysqlServiceNotRedeployed": true,
+  "billingFlagUnchanged": true,
+  "planControlsFlagUnchanged": true,
+  "googlePlayCatalogMatchesTotal": true,
+  "purchaseInitiated": false,
+  "otpSent": false,
+  "apkBuilt": false,
+  "aabBuilt": false,
+  "physicalPhoneCheckoutVerified": false
+}

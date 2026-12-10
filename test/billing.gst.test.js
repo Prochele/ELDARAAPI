@@ -275,3 +275,11 @@ test("invoice rendering uses recorded GST, confirmed SAC and state split without
   assert.ok(!legacy.includes("GSTIN"));
   assert.ok(!legacy.includes("Tax Invoice"));
 });
+
+
+test("GST checkout preconditions return actionable HTTP errors instead of internal-server errors", () => {
+  assert.throws(() => pricing.assertQuote({}, q), e => e.status === 409 && /update ELDARA/.test(e.message));
+  assert.throws(() => pricing.assertQuote({ pricingVersion: pricing.VERSION, expectedAmountPaise: 79900 }, q), e => e.status === 409 && /review/.test(e.message));
+  assert.throws(() => pricing.assertInvoiceReady({ sac: null }), e => e.status === 503);
+  assert.throws(() => pricing.snapshot(q, { CountryCode: 'IN' }), e => e.status === 400);
+});

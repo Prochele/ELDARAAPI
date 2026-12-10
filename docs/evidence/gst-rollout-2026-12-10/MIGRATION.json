@@ -1,0 +1,32 @@
+{
+  "completedAt": "2026-12-10T05:39:40.775Z",
+  "status": "PASS",
+  "migrationSha256": "113c2ac2747a21ff658aaeb2369092140818f4acf844a19e0266162c73b80be1",
+  "passes": 2,
+  "columns": [
+    {
+      "TABLE_NAME": "BillingIntent",
+      "COLUMN_NAME": "PricingJSON",
+      "COLUMN_TYPE": "json",
+      "IS_NULLABLE": "YES"
+    },
+    {
+      "TABLE_NAME": "BillingPurchase",
+      "COLUMN_NAME": "PricingJSON",
+      "COLUMN_TYPE": "json",
+      "IS_NULLABLE": "YES"
+    },
+    {
+      "TABLE_NAME": "PaymentTransaction",
+      "COLUMN_NAME": "PricingJSON",
+      "COLUMN_TYPE": "json",
+      "IS_NULLABLE": "YES"
+    }
+  ],
+  "tables": [
+    "BillingInvoiceSequence",
+    "BillingTaxInvoice"
+  ],
+  "existingPaymentAmountsUnchanged": true,
+  "existingAccountPlansAndExpiryDatesUnchanged": true
+}

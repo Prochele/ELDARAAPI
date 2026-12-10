@@ -1,21 +1,36 @@
-# Railway deployment check — 10 December 2026
+# GST production rollout — 10 December 2026
 
-Read-only verification for the request to commit/push the current app, API and database work and check production status. No deployment, production variable change, price update or SQL mutation was performed.
+The owner explicitly approved the API deployment, additive GST migration and SAC 998439 configuration, then separately approved the Indian Google Play price change to ₹942.82. Release APK/AAB builds remain prohibited until requested.
 
-## Observed production state
+## Railway deployment
 
-- Railway project: ELDARADEV; environment: production; API service: ELDARAAPI.
-- Active API deployment: 94b8e9b4-ce1b-4c36-91d8-f42701ce8ec6, SUCCESS, created 9 December 2026 at 16:13:14 UTC. Public health check returns HTTP 200 / UP.
-- GitHub automatic deployment source is Prochele/ELDARAAPI, branch main. The work/consolidated-functional-update-2026-12-05 branch is separate.
-- The live plan catalog still returns Premium MonthlyPrice 799 with no Pricing GST breakdown.
-- BILLING_SERVICE_SAC is absent in Railway. BILLING_INDIA_ENABLED is true; PLAN_CONTROLS_ENABLED is false. No flags were changed.
-- BillingIntent, BillingPurchase and PaymentTransaction exist, but their PricingJSON columns are absent.
-- BillingInvoiceSequence and BillingTaxInvoice tables are absent. PatronPlanSelection exists from the earlier approved rollout.
+- Project ELDARADEV, production environment, ELDARAAPI service.
+- Deployment `96fde141-c9bc-4ce1-8512-2ee93f4de937` is SUCCESS. Live health returns HTTP 200 / UP.
+- The candidate was prepared against the exact previously deployed minimal source, `94b8e9b4-ce1b-4c36-91d8-f42701ce8ec6`, preserving unrelated deployed files. It contains 15 changed code files plus the GST migration. The consolidated development branch was not deployed wholesale.
+- GitHub automatic deployment still tracks `main`; the consolidated work branch remains separate. This rollout used the Railway CLI upload.
+- `BILLING_SERVICE_SAC=998439` is configured. `BILLING_INDIA_ENABLED=true` and the disabled plan-controls flag are unchanged.
+- Live `/api/plans` returns Premium base ₹799.00, GST ₹143.82 (18%) and total ₹942.82. Free plans remain free. Database PlanMaster base price remains 799.00.
 
-## Pending coordinated rollout
+## Database migration
 
-The new GST backend and migration are not deployed. The reviewed migration is MIGRATIONS/2026-12-10-gst-pricing.sql in ELDARADB. The owner-selected SAC is 998439, with base ₹799.00, GST ₹143.82 and final total ₹942.82. See GST_PRICING.md for the exact settings, immutable historical pricing and deployment prerequisites.
+Applied `ELDARADB/MIGRATIONS/2026-12-10-gst-pricing.sql` twice to verify idempotency. SHA-256: `113c2ac2747a21ff658aaeb2369092140818f4acf844a19e0266162c73b80be1`.
 
-Before release, prepare and approve the production candidate against the existing minimal deployment; do not assume every change on the consolidated development branch is already enabled in production. Coordinate the additive migration, API update, SAC setting and Google Play final price with the updated app. Preserve existing receipts and paid expiry dates. Existing installed versions need compatibility review before enabling the tax-inclusive price.
+The migration adds nullable `PricingJSON` columns to BillingIntent, BillingPurchase and PaymentTransaction, plus BillingInvoiceSequence and BillingTaxInvoice tables. Historical payment amounts and account plan/expiry fingerprints match preflight, and historical pricing snapshots remain null. No customer records were removed or rewritten; the MySQL service was not redeployed.
 
-The caretaker visual/interaction changes are primarily mobile app updates. They require an updated installed app and are not delivered by restarting Railway.
+The scoped backup contains affected table definitions, non-secret rollout settings and aggregate integrity checks. It excludes customer rows and secret settings.
+
+## Google Play price
+
+The Play Console saved the Indian `com.eldara` / `eldara_premium` / `monthly-prepaid` price as INR 942.82. Independent catalog readback confirms the total. All other product configuration is preserved, including its existing prepaid period and extension setting. No subscription purchase was initiated.
+
+The service account could read the catalog but the attempted price-update workflow returned HTTP 403. The approved price change was therefore completed through the signed-in Play Console; no permissions were expanded.
+
+The pricing screen still labels India “No VAT.” The merchant payments tax profile/GSTIN was not edited during this rollout. Saving a total price does not confirm that Google's merchant GST setup is complete; that setup and provider invoice testing remain separate checks.
+
+## Verification and remaining release work
+
+The exact candidate passed 114 API tests (7 optional integration tests skipped) and 21 isolated MySQL integration tests. Production verification passed for health, GST totals, free prices, SAC, authentication guards, rejection of old checkout requests before order creation, preserved flags and historical payment/expiry integrity. GST quote errors now return actionable 400/409/503 statuses rather than generic 500 errors.
+
+Local operator evidence is in `output/gst-rollout-2026-12-10/`: SOURCE-MANIFEST.json, PREFLIGHT.json, MIGRATION.json, PRODUCTION-VERIFICATION.json, GOOGLE-PLAY-VERIFICATION.json and candidate test logs. These contain no credentials or customer rows.
+
+The full GST breakdown and caretaker visual changes require the updated mobile app. Older app checkout requests may receive an update prompt. No APK/AAB was built, no live payment or OTP was initiated, and physical-phone checkout/invoice delivery remains unverified. Railway deployment does not install the mobile UI changes on users' phones.

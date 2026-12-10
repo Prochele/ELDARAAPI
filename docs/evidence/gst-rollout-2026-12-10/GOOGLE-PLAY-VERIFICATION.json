@@ -1,0 +1,13 @@
+{
+  "verifiedAt": "2026-12-10T05:52:38.373Z",
+  "status": "PASS",
+  "productId": "eldara_premium",
+  "basePlanId": "monthly-prepaid",
+  "region": "IN",
+  "totalPaise": 94282,
+  "currency": "INR",
+  "onlyIndianPriceChanged": true,
+  "savedThrough": "Owner-authorized Play Console UI",
+  "purchaseInitiated": false,
+  "merchantTaxProfileChanged": false
+}
