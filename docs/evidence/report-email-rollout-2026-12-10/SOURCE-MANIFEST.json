@@ -1,0 +1,24 @@
+{
+  "sourceCommit": "b2cd6e1e8135c818a0747ec4dd72f357ba922455",
+  "baseDeployment": "96fde141-c9bc-4ce1-8512-2ee93f4de937",
+  "deployment": "78a471ec-7bd9-4d33-b506-39bd223c272b",
+  "changedFiles": [
+    {
+      "path": "src/server.js",
+      "sha256": "ecf869c1bbc6b61305bb7379071376f61d4c4e746060cfa819a389c3f44ee7da"
+    },
+    {
+      "path": "src/utils/email.util.js",
+      "sha256": "f42f6a0922923188a401fd84d97df0819e4ef347830c230e75928c30074606b1"
+    },
+    {
+      "path": "src/services/careReportEmail.service.js",
+      "sha256": "5d9a242864b812249ddaec7098d502f8332d64d912d7cf96378ede7fc4eabb06"
+    },
+    {
+      "path": "migrations/20261210_care_report_email.sql",
+      "sha256": "309fcbd190157c0875feed72cc807954b6761cfeaf53b493919c07d287ad7614"
+    }
+  ],
+  "unrelatedDeployedFilesPreserved": true
+}

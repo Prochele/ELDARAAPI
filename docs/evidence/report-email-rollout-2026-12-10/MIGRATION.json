@@ -1,0 +1,21 @@
+{
+  "completedAt": "2026-12-10T12:16:49.065Z",
+  "status": "PASS",
+  "migrationSha256": "309fcbd190157c0875feed72cc807954b6761cfeaf53b493919c07d287ad7614",
+  "passes": 2,
+  "columns": [
+    "ReportID",
+    "Attempts",
+    "NextAttemptAt",
+    "LeaseToken",
+    "LeaseUntil",
+    "SentAt",
+    "ProviderMessageID",
+    "LastErrorCode"
+  ],
+  "foreignKey": "CareReport(ID)",
+  "outboxEmpty": true,
+  "existingReportsUnchanged": true,
+  "routinesUnchanged": true,
+  "existingPaymentsAndPlansUnchanged": true
+}

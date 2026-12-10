@@ -34,3 +34,15 @@ The exact candidate passed 114 API tests (7 optional integration tests skipped) 
 Local operator evidence is in `output/gst-rollout-2026-12-10/`: SOURCE-MANIFEST.json, PREFLIGHT.json, MIGRATION.json, PRODUCTION-VERIFICATION.json, GOOGLE-PLAY-VERIFICATION.json and candidate test logs. These contain no credentials or customer rows.
 
 The full GST breakdown and caretaker visual changes require the updated mobile app. Older app checkout requests may receive an update prompt. No APK/AAB was built, no live payment or OTP was initiated, and physical-phone checkout/invoice delivery remains unverified. Railway deployment does not install the mobile UI changes on users' phones.
+
+## Later approved report-email rollout
+
+Production deployment `78a471ec-7bd9-4d33-b506-39bd223c272b` supersedes the GST
+deployment above, preserving its code/settings and adding only the report-mail
+worker, email template and additive outbox migration. It reached SUCCESS, and
+health/GST/authentication/integrity verification passed again. New report alerts
+are enabled from `2026-12-10T12:17:01Z`, addressed only to `info@prochele.com`,
+including the user's reason. One separately approved synthetic test email was
+accepted by SES; mailbox arrival and a real report's full path remain unverified.
+See `CARE_REPORT_EMAIL_2026-12-10.md` for scope, checks and receipt locations.
+No APK/AAB/native build or store action was performed.

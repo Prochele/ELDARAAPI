@@ -1,0 +1,39 @@
+{
+  "verifiedAt": "2026-12-10T12:21:43.025Z",
+  "status": "PASS",
+  "deploymentId": "78a471ec-7bd9-4d33-b506-39bd223c272b",
+  "deploymentStatus": "SUCCESS",
+  "cutoff": "2026-12-10T12:17:01Z",
+  "enabled": true,
+  "recipient": "info@prochele.com",
+  "reasonIncluded": true,
+  "historicalReportsExcluded": true,
+  "health": {
+    "http": 200,
+    "status": "UP"
+  },
+  "premiumTotal": 942.82,
+  "sac": "998439",
+  "billingAndPlanSettingsPreserved": true,
+  "mysqlServiceNotRedeployed": true,
+  "existingPaymentsAndPlansUnchanged": true,
+  "routinesUnchanged": true,
+  "authenticationGuards": [
+    {
+      "path": "/api/care/contacts",
+      "status": 401
+    },
+    {
+      "path": "/api/care/contacts/1/report",
+      "status": 401
+    }
+  ],
+  "reports": 0,
+  "outbox": {
+    "total": 0,
+    "accepted": null,
+    "retrying": null
+  },
+  "realReportCreated": false,
+  "apkBuilt": false
+}

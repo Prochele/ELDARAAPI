@@ -1,0 +1,13 @@
+{
+  "submittedAt": "2026-12-10T12:19:22Z",
+  "providerAcceptedAt": "2026-12-10T12:19:23.252Z",
+  "recipient": "info@prochele.com",
+  "subject": "[TEST] ELDARA report email alerts enabled - no action required",
+  "providerMessageId": "010901a25fe4d978-103157d1-2677-4d15-a8e6-e8c67d8df2c0-000000",
+  "httpStatus": 200,
+  "status": "PROVIDER_ACCEPTED",
+  "synthetic": true,
+  "realReportCreated": false,
+  "mailboxReceiptVerified": false,
+  "execution": "Exact deployment candidate mailer with production SES configuration; synthetic test only"
+}
