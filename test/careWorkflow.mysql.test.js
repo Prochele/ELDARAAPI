@@ -68,6 +68,11 @@ test(
       );
       await admin.query(sql);
       await admin.query(sql);
+      const reportEmailMigration = fs.readFileSync(
+        path.join(__dirname, '../migrations/20261210_care_report_email.sql'), 'utf8'
+      );
+      await admin.query(reportEmailMigration);
+      await admin.query(reportEmailMigration);
       assert.deepEqual(await routines(), before);
       pool = mysql.createPool({
         socketPath,

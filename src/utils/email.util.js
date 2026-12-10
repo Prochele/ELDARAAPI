@@ -182,3 +182,45 @@ exports.sendRenewalEmail = async ({ EmailID, FirstName, PlanName, PlanEndDate })
         },
     }));
 };
+
+const buildCareReportEmail = ({ reportId, submittedAt, reason, portalUrl = '' }) => {
+    if (!/^[1-9]\d{0,18}$/.test(String(reportId)) || typeof reason !== 'string' || !reason.trim() || reason.length > 1000)
+        throw new Error('A valid report ID and reason are required');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(submittedAt)) || !Number.isFinite(Date.parse(submittedAt)))
+        throw new Error('A valid report submission time is required');
+    if (portalUrl) {
+        const url = new URL(portalUrl);
+        if (url.protocol !== 'https:' || url.username || url.password)
+            throw new Error('The administrator portal link must use HTTPS without credentials');
+    }
+    const time = new Date(submittedAt).toLocaleString('en-GB', {
+        timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    const instructions = `Open your ELDARA administrator portal, select Caretaker Reports and review report #${reportId}.`;
+    return {
+        Source: INVOICE_SOURCE,
+        Destination: { ToAddresses: ['info@prochele.com'] },
+        Message: {
+            Subject: { Charset: 'UTF-8', Data: `ELDARA: new conversation report #${reportId}` },
+            Body: {
+                Text: { Charset: 'UTF-8', Data: `A new conversation report is ready for review.\n\nReport ID: ${reportId}\nSubmitted: ${time} IST\n\nReason supplied by the user:\n${reason}\n\n${instructions}${portalUrl ? '\n' + portalUrl : ''}` },
+                Html: { Charset: 'UTF-8', Data: `<div style="font-family:Poppins,Arial,sans-serif;color:#22324A;line-height:1.6;max-width:640px">
+                    <h2 style="color:#155BC4">New conversation report</h2>
+                    <p><strong>Report ID:</strong> ${escapeHtml(reportId)}<br><strong>Submitted:</strong> ${escapeHtml(time)} IST</p>
+                    <h3>Reason supplied by the user</h3><div style="white-space:pre-wrap;padding:16px;background:#EDF3FB;border-left:3px solid #155BC4">${escapeHtml(reason)}</div>
+                    <p>${escapeHtml(instructions)}</p>${portalUrl ? `<p><a href="${escapeHtml(portalUrl)}">Open administrator portal</a></p>` : ''}
+                </div>` },
+            },
+        },
+    };
+};
+exports.buildCareReportEmail = buildCareReportEmail;
+exports.sendCareReportEmail = async (report, client = sesClient) => {
+    const command = new SendEmailCommand(buildCareReportEmail(report));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    timer.unref();
+    try { return await client.send(command, { abortSignal: controller.signal }); }
+    finally { clearTimeout(timer); }
+};
