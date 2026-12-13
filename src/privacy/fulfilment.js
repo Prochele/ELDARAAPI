@@ -7,6 +7,8 @@ const {evidence,context,sqlDate}=require('./restrictedRetention');
 const {cryptoFromEnvironment}=require('./retentionCrypto');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const scopes={
+  ERASE_PERSONAL_BMI:{type:'DELETION',erase:true,steps:[['BMIMeasurement','UserID=?']]},
+  ERASE_PERSONAL_FACIAL_SCANS:{type:'DELETION',erase:true,steps:[['FacialScanResult','UserID=?']]},
   ERASE_PERSONAL_WALKING:{type:'DELETION',erase:true,steps:[
     ['WalkingDailySnapshot','UserID=?'],['WalkingLog','UserID=?'],['WalkingGoal','UserID=?'],
   ]},
