@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const { createRecordMetadataService, utcISO } = require('../services/recordMetadata.service');
+const metadata = createRecordMetadataService({pool:db});
 
 exports.addDoctorAppointment = async (data) => {
     const {
@@ -39,14 +41,16 @@ exports.getDoctorAppointments = async (PatronId) => {
         [PatronId]
     );
 
-    return rows[0];
+    const details = await metadata.feedbackDetails(rows[0].map(row => row.DoctorAppointmentId), PatronId);
+    return rows[0].map(row => {
+        const detail = details.find(item => Number(item.DoctorAppointmentId) === Number(row.DoctorAppointmentId));
+        return {...row,...detail,FeedbackEnteredAtUTC:utcISO(detail?.FeedbackEnteredAtUTC),FeedbackUpdatedAtUTC:utcISO(detail?.FeedbackUpdatedAtUTC)};
+    });
 };
 
-exports.addFeedback = async (DoctorAppointmentId, Feedback) => {
-    const [rows] = await require('../privacy/retainedVersion').retainedVersion(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[DoctorAppointmentId],
-        mutate:connection=>connection.query('CALL USP_AddDoctorAppointmentFeedback(?,?)',[DoctorAppointmentId,Feedback])});
-
-    return rows[0][0];
+exports.addFeedback = async (DoctorAppointmentId, Feedback, actor) => {
+    return require('../privacy/retainedVersion').retainedVersion(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[DoctorAppointmentId],
+        mutate:connection=>metadata.feedback(DoctorAppointmentId,Feedback,actor,connection)});
 };
 
 exports.getDoctorAppointmentById = async (DoctorAppointmentId) => {

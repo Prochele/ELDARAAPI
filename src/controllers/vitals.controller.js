@@ -19,3 +19,8 @@ exports.getVitals = async (req, res, next) => {
         next(err);
     }
 };
+
+exports.metadataSupport = async (req,res,next) => {
+    try {res.set('Cache-Control','no-store').json({success:true,data:await service.metadataSupport()});}
+    catch {res.status(503).set('Cache-Control','no-store').json({success:false,message:'Record-date support is temporarily unavailable.'});}
+};

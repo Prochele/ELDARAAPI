@@ -46,3 +46,30 @@ test('before migration, missing schedule tables do not break existing medicine t
     db.query = originalQuery;
   }
 });
+
+test('Task 7 registration requires explicit capability and binds it to the authenticated registration', async () => {
+  const originalSave = deviceRepository.saveDeviceToken, originalQuery = db.query;
+  const queries = [];
+  deviceRepository.saveDeviceToken = async () => {};
+  db.query = async (sql,args) => { queries.push([sql,args]); return [{ affectedRows:1 }]; };
+  try {
+    const base = { userId:47,deviceUUID:'qa-phone',pushToken:'test-token',sessionToken:'trusted-session',supportsScheduleReminders:true };
+    assert.deepEqual(await service.saveDeviceToken({ ...base,supportsMedicineEndingReminders:true }), {
+      userId:47,scheduleRemindersRegistered:true,medicineEndingRemindersRegistered:true,
+    });
+    const ending = queries.find(([sql]) => sql.includes('INSERT INTO MedicineEndingReminderDevices'));
+    const digest = value => require('node:crypto').createHash('sha256').update(value).digest('hex');
+    assert.deepEqual(ending[1], ['qa-phone',47,digest('test-token'),digest('trusted-session')]);
+    queries.length = 0;
+    await service.saveDeviceToken({ ...base,supportsMedicineEndingReminders:'true' });
+    assert.ok(queries.some(([sql]) => sql.startsWith('DELETE FROM MedicineEndingReminderDevices')));
+    assert.ok(!queries.some(([sql]) => sql.includes('INSERT INTO MedicineEndingReminderDevices')));
+    db.query = async sql => {
+      if (sql.includes('MedicineEndingReminderDevices')) throw Object.assign(new Error('missing migration'), {code:'ER_NO_SUCH_TABLE'});
+      return [{ affectedRows:1 }];
+    };
+    assert.deepEqual(await service.saveDeviceToken({ ...base,supportsMedicineEndingReminders:true }), {
+      userId:47,scheduleRemindersRegistered:true,medicineEndingRemindersRegistered:false,
+    });
+  } finally { deviceRepository.saveDeviceToken = originalSave; db.query = originalQuery; }
+});

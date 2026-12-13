@@ -63,6 +63,19 @@ const startScheduler = () => {
     cron.schedule('* * * * *', run, { timezone: 'Asia/Kolkata', noOverlap: true });
     void run();
   }
+
+  // Task 7 is independent of existing medicine-due and morning schedule jobs.
+  // Enable only after its migration and compatible clients have been verified.
+  if (process.env.ENABLE_MEDICINE_ENDING_REMINDERS === 'true') {
+    const { createMedicineEndingReminderRepository } = require('../repositories/medicineEndingReminder.repository');
+    const { createMedicineEndingReminderRunner } = require('./medicineEndingReminder.service');
+    const { sendMedicineEndingFCM } = require('../utils/fcm.util');
+    const run = createMedicineEndingReminderRunner({
+      repository: createMedicineEndingReminderRepository(), send: sendMedicineEndingFCM,
+    });
+    cron.schedule('* * * * *', run, { timezone: 'Asia/Kolkata', noOverlap: true });
+    void run();
+  }
 };
 
 module.exports = { startScheduler };

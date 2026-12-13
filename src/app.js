@@ -92,6 +92,18 @@ app.use('/api/wellness', require('./routes/wellness.routes').createWellnessRoute
   authenticate: require('./middlewares/session.middleware'),
 }));
 app.use('/api/account', accountRoutes);
+app.use('/api/health-insights', require('./routes/healthInsight.routes').createHealthInsightRouter({
+  service: require('./services/healthInsight.service').createHealthInsightService({ pool: require('./config/db') }),
+  authenticate: require('./middlewares/session.middleware'),
+}));
+app.use('/api/bmi', require('./routes/bmi.routes').createBmiRouter({
+  service: require('./services/bmi.service').createBmiService({ pool: require('./config/db') }),
+  authenticate: require('./middlewares/session.middleware'),
+}));
+app.use('/api/facial-scans', require('./routes/facialScan.routes').createFacialScanRouter({
+  service: require('./services/facialScan.service').createFacialScanService({ pool: require('./config/db') }),
+  authenticate: require('./middlewares/session.middleware'),
+}));
 app.use('/api/privacy', require('./privacy/routes').createPrivacyRouter({
   repository: require('./privacy/repository').createPrivacyRepository(require('./config/db')),
   authenticate: require('./middlewares/session.middleware'),

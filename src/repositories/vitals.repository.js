@@ -1,26 +1,9 @@
 const db = require('../config/db');
+const { createRecordMetadataService, utcISO } = require('../services/recordMetadata.service');
+const metadata = createRecordMetadataService({pool:db});
+exports.metadataSupport = () => metadata.capabilities();
 
-exports.insertVitals = async (data) => {
-
-    const [rows] = await db.execute(
-        `CALL sp_insert_vitals(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-            data.patronId,
-            data.temperature || null,
-            data.systolicBP || null,
-            data.diastolicBP || null,
-            data.pulse || null,
-            data.bloodSugar || null,
-            data.oxygenSaturation || null,
-            data.heartRate || null,
-            data.respiratoryRate || null,
-            data.createdBy
-        ]
-    );
-
-    return rows[0][0].VitalId;
-};
-
+exports.insertVitals = data => metadata.insertVitals(data);
 
 exports.getVitals = async (query) => {
 
@@ -41,7 +24,10 @@ exports.getVitals = async (query) => {
     const data = rows[0];
     const totalCount = rows[1][0].TotalCount;
 
+    const details = await metadata.vitalDetails(data.map(item => item.VitalId), query.patronId);
     const formattedData = data.map(item => ({
+        measuredAt: utcISO(details.find(detail => Number(detail.VitalId) === Number(item.VitalId))?.MeasuredAtUTC),
+        savedAt: utcISO(details.find(detail => Number(detail.VitalId) === Number(item.VitalId))?.RecordedAt),
         vitalId: item.VitalId,
         date: new Date(item.RecordedAt).toLocaleDateString('en-GB'),
         time: new Date(item.RecordedAt).toLocaleTimeString('en-US', {

@@ -40,6 +40,9 @@ const { startScheduler } = require('./services/scheduler.service');
     require('./services/walkingCleanup.service').startWalkingCleanup(
       require('./services/walking.service').createWalkingService({ pool: require('./config/db') })
     );
+    require('./services/facialScanCleanup.service').startFacialScanCleanup(
+      require('./services/facialScan.service').createFacialScanService({ pool: require('./config/db') })
+    );
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 ELDARA API running on port ${PORT}`);
     });
