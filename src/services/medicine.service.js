@@ -1,6 +1,7 @@
 // src/services/medicine.service.js
 
 const medicineRepository = require('../repositories/medicine.repository');
+const { selectionFrom } = require('./medicineDoctor.service');
 
 const addMedicineSchedule = async (body) => {
   if (typeof body !== 'object') {
@@ -36,6 +37,7 @@ const addMedicineSchedule = async (body) => {
 
   return await medicineRepository.addMedicineSchedule({
     patronId,
+    doctorSelection: selectionFrom(body),
     medicineName,
     medicineTypeId,
     fromDate,

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const mysql=require('mysql2/promise');
 const apiRoot=process.env.HEALTH_INSIGHT_API_ROOT||path.join(__dirname,'..');
-const {createHealthInsightService,windowFor}=require(path.join(apiRoot,'src/services/healthInsight.service'));
+const {createHealthInsightService,windowFor,medicineDoctorDetail}=require(path.join(apiRoot,'src/services/healthInsight.service'));
 const {createHealthInsightRouter}=require(path.join(apiRoot,'src/routes/healthInsight.routes'));
 const socketPath=process.env.HEALTH_INSIGHT_TEST_SOCKET;
 
@@ -11,6 +11,12 @@ test('report period follows seven IST dates, including the midnight boundary',()
   assert.equal(windowFor(new Date('2026-12-13T18:29:59.999Z')).from,'2026-12-07');
   const next=windowFor(new Date('2026-12-13T18:30:00Z'));
   assert.equal(next.to,'2026-12-14');assert.equal(next.from,'2026-12-08');assert.equal(next.startSql,'2026-12-07 18:30:00.000');
+});
+test('medicine doctor labels do not invent prescribers for OTC, unknown or legacy-default links',()=>{
+  assert.deepEqual(medicineDoctorDetail({MedicineDoctorName:'dr. Dr. Example',MedicineSpecialityName:'Cardiology',DoctorSelectionSource:'selected_appointment'}),{label:'Dr. Example - Cardiology',legacy:false});
+  assert.deepEqual(medicineDoctorDetail({MedicineDoctorName:'Must not appear',DoctorSelectionSource:'otc'}),{label:'OTC Medicines (Over-The-Counter)',legacy:false});
+  assert.deepEqual(medicineDoctorDetail({MedicineSpecialityName:'General Medicine',DoctorSelectionSource:'legacy_default'}),{label:'Doctor not recorded - General Medicine (legacy default)',legacy:true});
+  assert.match(medicineDoctorDetail({MedicineDoctorName:'Example',MedicineSpecialityName:'Cardiology',DoctorSelectionSource:'legacy_appointment'}).label,/legacy link/);
 });
 
 test('seven-day summary with synthetic MySQL data, role access and export checks',{skip:!socketPath},async t=>{
@@ -186,6 +192,31 @@ test('seven-day summary with synthetic MySQL data, role access and export checks
       assert.equal((await pool.query('SELECT COUNT(*) n FROM DoctorAppointmentFeedback WHERE DoctorAppointmentId IN (10,11)'))[0][0].n,4);
       assert.deepEqual(section(restricted,'appointments'),a);
       if(process.env.FEEDBACK_HISTORY_EVIDENCE_DIR){fs.mkdirSync(process.env.FEEDBACK_HISTORY_EVIDENCE_DIR,{recursive:true});for(const [mode,report]of [['full',current],['caretaker',restricted]])fs.writeFileSync(path.join(process.env.FEEDBACK_HISTORY_EVIDENCE_DIR,`fictional-${mode}-report.json`),JSON.stringify(report,null,2));}
+    });
+    await t.test('medicine doctor joins preserve doses/statuses and protect against cross-person appointment links',async()=>{
+      const before=section(await service.summary(admin,2),'medicines');
+      assert.equal(before.medicineDoctors,undefined);
+      await setup.query(`CREATE TABLE DoctorSpecialityMaster(SpecialityID INT PRIMARY KEY,SpecialityName VARCHAR(200),IsActive INT DEFAULT 1);
+        INSERT INTO DoctorSpecialityMaster VALUES(1,'General Medicine',1),(2,'Cardiology',1);
+        ALTER TABLE DoctorAppointment ADD SpecialityID INT NULL;
+        ALTER TABLE MedicineMaster ADD DoctorAppointmentId BIGINT NULL,ADD SpecialityID INT NULL,ADD DoctorSelectionSource VARCHAR(30) NULL;
+        ALTER TABLE MedicineSchedule ADD SpecialityID INT NULL;
+        UPDATE DoctorAppointment SET DoctorName='Dr. Medicine Example',SpecialityID=1 WHERE DoctorAppointmentId=1;
+        UPDATE MedicineMaster SET DoctorAppointmentId=1,SpecialityID=1,DoctorSelectionSource='selected_appointment' WHERE MedicineId=10;
+        UPDATE MedicineSchedule SET SpecialityID=2 WHERE MedicineId=10;`);
+      const medicine=()=>service.summary(admin,2).then(r=>section(r,'medicines'));
+      let result=await medicine();assert.deepEqual(result.rows,before.rows);assert.deepEqual(result.totals,before.totals);
+      assert.equal(result.medicineDoctors.length,result.rows.length);
+      assert.ok(result.medicineDoctors.every(d=>d.label==='Dr. Medicine Example - Cardiology'&&!d.legacy));
+      assert.deepEqual(section(await service.summary(ct,2),'medicines'),result);
+      await setup.query("UPDATE MedicineMaster SET DoctorSelectionSource='legacy_appointment' WHERE MedicineId=10");
+      assert.ok((await medicine()).medicineDoctors.every(d=>d.legacy&&d.label.includes('(legacy link)')));
+      await setup.query("UPDATE MedicineMaster SET DoctorSelectionSource='otc' WHERE MedicineId=10");
+      assert.ok((await medicine()).medicineDoctors.every(d=>d.label==='OTC Medicines (Over-The-Counter)'&&!d.legacy));
+      await setup.query("UPDATE MedicineMaster SET DoctorSelectionSource='selected_appointment' WHERE MedicineId=10; UPDATE DoctorAppointment SET PatronId=5 WHERE DoctorAppointmentId=1");
+      assert.ok((await medicine()).medicineDoctors.every(d=>d.label==='Doctor not recorded - Cardiology'));
+      await setup.query("UPDATE MedicineMaster SET DoctorAppointmentId=NULL,DoctorSelectionSource='legacy_default' WHERE MedicineId=10; UPDATE MedicineSchedule SET SpecialityID=NULL WHERE MedicineId=10");
+      assert.ok((await medicine()).medicineDoctors.every(d=>d.label==='Doctor not recorded - General Medicine (legacy default)'&&d.legacy));
     });
     if(process.env.HEALTH_INSIGHT_EVIDENCE_DIR){
       fs.mkdirSync(process.env.HEALTH_INSIGHT_EVIDENCE_DIR,{recursive:true});

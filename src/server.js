@@ -28,6 +28,7 @@ const { startScheduler } = require('./services/scheduler.service');
   try {
     const privacyRuntime=await require('./privacy/runtime').startPrivacyRuntime(require('./config/db'),app.locals.securityAudit);
     app.locals.privacyRuntime=privacyRuntime;
+    require('./services/doctorPrescriptionRuntime').startDoctorPrescriptionCleanup();
     // start background jobs
     startScheduler();
     require('./billing/worker').startBillingWorker();

@@ -3,6 +3,8 @@ const { number, fail, indiaDate } = require('../utils/careWorkflow');
 const { createWellnessService } = require('./wellness.service');
 const { createRecordMetadataService } = require('./recordMetadata.service');
 const { historyAvailable, recentFeedbackSQL } = require('./doctorFeedbackHistory');
+const { schemaAvailable: specialitySchemaAvailable } = require('./doctorSpeciality.service');
+const { schemaAvailable: medicineDoctorSchemaAvailable } = require('./medicineDoctor.service');
 
 const roles = ['PT', 'PTA', 'PTASelf', 'PTAFamily', 'CT'];
 const LIMIT = 1000;
@@ -18,6 +20,13 @@ const sleep = value => value == null ? 'Not recorded' : `${Math.floor(Number(val
 const label = value => text(value).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase());
 const doctorLabel = row => [row.DoctorName,text(row.Specialist),row.HospitalName,row.Address,
   row.PhoneNumber?`Contact: ${row.PhoneNumber}`:null].filter(value=>value&&String(value).trim()).join('\n');
+const medicineDoctorDetail = row => {
+  if(row.DoctorSelectionSource==='otc')return {label:'OTC Medicines (Over-The-Counter)',legacy:false};
+  const name=String(row.MedicineDoctorName||'').trim().replace(/^(?:dr\.?\s+)+/i,'');
+  const legacy=['legacy_appointment','legacy_default'].includes(row.DoctorSelectionSource);
+  return {label:`${name?`Dr. ${name}`:'Doctor not recorded'} - ${text(row.MedicineSpecialityName)}${legacy
+    ?row.DoctorSelectionSource==='legacy_default'?' (legacy default)':' (legacy link)':''}`,legacy};
+};
 const windowFor = now => {
   const to=indiaDate(now.getTime()),from=new Date(Date.parse(`${to}T00:00:00Z`)-6*86400000).toISOString().slice(0,10);
   return {from,to,startSql:utcSql(`${from}T00:00:00+05:30`),nowSql:utcSql(now)};
@@ -71,9 +80,13 @@ const createHealthInsightService = ({pool,clock=()=>new Date()}) => {
     return resultSection('bmi','Height, weight and BMI',entries.map(r=>[instant(r.RecordedAtUTC),`${num(r.HeightCm)} cm`,`${num(r.WeightKg)} kg`,num(r.BMI)]),['Recorded (IST)','Height','Weight','BMI (kg/m²)'],summary);
   });
   const medicines=async(db,id,w,now)=>section('medicines','Medicine records',async()=>{
+    const hasDoctors=await medicineDoctorSchemaAvailable(db);
     const entries=await rows(db,`SELECT S.ScheduleId,S.ScheduleDate,S.IntakeTime,S.Dosage,S.IsDeleted scheduleDeleted,
       M.MedicineName,M.IsDeleted medicineDeleted,T.IntakeTypeName,L.Status,L.UpdatedDate
+      ${hasDoctors?',D.DoctorName MedicineDoctorName,SP.SpecialityName MedicineSpecialityName,M.DoctorSelectionSource':''}
       FROM MedicineSchedule S JOIN MedicineMaster M ON M.MedicineId=S.MedicineId
+      ${hasDoctors?`LEFT JOIN DoctorAppointment D ON D.DoctorAppointmentId=M.DoctorAppointmentId AND D.PatronId=M.PatronId
+      LEFT JOIN DoctorSpecialityMaster SP ON SP.SpecialityID=COALESCE(S.SpecialityID,M.SpecialityID)`:''}
       LEFT JOIN IntakeTypeMaster T ON T.IntakeTypeId=S.IntakeTypeId
       LEFT JOIN MedicineIntakeLog L ON L.IntakeLogId=(SELECT I.IntakeLogId FROM MedicineIntakeLog I
         WHERE I.ScheduleId=S.ScheduleId AND I.UpdatedDate<=? ORDER BY I.UpdatedDate DESC,I.IntakeLogId DESC LIMIT 1)
@@ -96,16 +109,20 @@ const createHealthInsightService = ({pool,clock=()=>new Date()}) => {
       `Not yet due in this period: ${totals.future}. Cancelled stored doses excluded from due totals: ${totals.cancelled}.`,
       'Taken means marked taken; unrecorded does not prove a missed dose. Status recording time is not verified consumption time.',
       'Each scheduled dose is counted once using its latest recorded status. Original cancellation times and earlier schedule versions are not available, so past treatment is not reconstructed.'
-    ]),totals};
+    ]),totals,...(hasDoctors?{medicineDoctors:entries.map(medicineDoctorDetail)}:{})};
   });
   const appointments=async(db,id,w)=>section('appointments','Doctor appointments and feedback',async()=>{
     const hasDates=(await metadata.capabilities(db)).feedbackAttribution;
+    const hasSpecialities=await specialitySchemaAvailable(db);
+    const specialityColumn=hasSpecialities?'COALESCE(SP.SpecialityName,A.Specialist) Specialist':'A.Specialist';
+    const specialityJoin=hasSpecialities?'LEFT JOIN DoctorSpecialityMaster SP ON SP.SpecialityID=A.SpecialityID':'';
     if(await historyAvailable(db)){
-      const visits=await rows(db,`SELECT A.DoctorAppointmentId,A.AppointmentDate,A.AppointmentTime,A.DoctorName,A.Specialist,A.HospitalName,A.Address,A.PhoneNumber,
+      const visits=await rows(db,`SELECT A.DoctorAppointmentId,A.AppointmentDate,A.AppointmentTime,A.DoctorName,${specialityColumn},A.HospitalName,A.Address,A.PhoneNumber,
         A.AppointmentDescription,S.StatusName FROM DoctorAppointment A JOIN AppointmentStatusMaster S ON S.StatusId=A.StatusId
+        ${specialityJoin}
         WHERE A.PatronId=? AND S.StatusName<>'Deleted' AND A.AppointmentDate BETWEEN ? AND ?
         ORDER BY A.AppointmentDate DESC,A.AppointmentTime DESC,A.DoctorAppointmentId DESC LIMIT 1001`,[id,w.from,w.to]);
-      const feedback=await rows(db,recentFeedbackSQL(hasDates),[id,w.nowSql,id,...(hasDates?[w.nowSql]:[])]);
+      const feedback=await rows(db,recentFeedbackSQL(hasDates,hasSpecialities),[id,w.nowSql,id,...(hasDates?[w.nowSql]:[])]);
       const data=[...visits.map(r=>[
         `${calendar(r.AppointmentDate)} ${String(r.AppointmentTime).slice(0,5)}`,
         doctorLabel(r),text(r.AppointmentDescription),'See latest feedback entries below.',text(r.StatusName)
@@ -119,7 +136,7 @@ const createHealthInsightService = ({pool,clock=()=>new Date()}) => {
       return resultSection('appointments','Doctor appointments and feedback',data,
         ['Appointment (IST)','Doctor / specialty','Issue entered','Feedback entered','Recorded status'],[
           `${visits.length} appointment(s) in the seven-day period. Feedback history follows: latest three entries per matching doctor, across appointments, newest recorded entry first. Older entries are included and labelled separately.`,
-          'Matching uses the doctor name, specialty and clinic/contact details for this person. Different or incomplete details may keep visits separate; a name alone does not merge different appointments.',
+          'Matching uses the doctor name, specialty ID where linked, and clinic/contact details for this person. Unmapped older specialty text is matched conservatively. Different or incomplete details may keep visits separate; a name alone does not merge different appointments.',
           'All feedback is entered by users, not independently verified or claimed to be entered by the doctor. Appointment time is separate from feedback-entry time. Unknown historical entry dates/authors are not reconstructed and appear after dated entries.',
           'The latest-three limit affects this report only; earlier saved feedback is retained with its appointment.'
         ]);
@@ -127,8 +144,9 @@ const createHealthInsightService = ({pool,clock=()=>new Date()}) => {
     const extra=hasDates?`,A.FeedbackEnteredBy,A.FeedbackEnteredAtUTC,A.FeedbackUpdatedBy,A.FeedbackUpdatedAtUTC,
       NULLIF(TRIM(CONCAT_WS(' ',E.FirstName,E.LastName)),'') FeedbackEnteredByName,
       NULLIF(TRIM(CONCAT_WS(' ',U.FirstName,U.LastName)),'') FeedbackUpdatedByName`:'';
-    const query=`SELECT A.DoctorAppointmentId,A.AppointmentDate,A.AppointmentTime,A.DoctorName,A.Specialist,
+    const query=`SELECT A.DoctorAppointmentId,A.AppointmentDate,A.AppointmentTime,A.DoctorName,${specialityColumn},
       A.AppointmentDescription,A.Feedback,S.StatusName${extra} FROM DoctorAppointment A
+      ${specialityJoin}
       ${hasDates?'LEFT JOIN UserMaster E ON E.UserID=A.FeedbackEnteredBy LEFT JOIN UserMaster U ON U.UserID=A.FeedbackUpdatedBy':''}
       JOIN AppointmentStatusMaster S ON S.StatusId=A.StatusId WHERE A.PatronId=? AND S.StatusName<>'Deleted'`;
     const entries=await rows(db,`${query} AND A.AppointmentDate BETWEEN ? AND ?
@@ -225,4 +243,4 @@ const createHealthInsightService = ({pool,clock=()=>new Date()}) => {
     },
   };
 };
-module.exports={createHealthInsightService,windowFor};
+module.exports={createHealthInsightService,windowFor,medicineDoctorDetail};

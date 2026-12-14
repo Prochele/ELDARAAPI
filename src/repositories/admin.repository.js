@@ -489,6 +489,9 @@ const listAppointments = async (query) =>
   });
 
 const updateAppointment = async (id, data) => {
+  // Preserve the existing admin text editor while keeping its ID link consistent.
+  const specialityLink = await require('../services/doctorSpeciality.service')
+    .createDoctorSpecialityService({ pool: db }).legacyLinkForUpdate(id, data);
   const allowed = [
     'PatronId',
     'AppointmentDate',
@@ -504,6 +507,10 @@ const updateAppointment = async (id, data) => {
   ];
   const entries = allowed.filter((field) => Object.prototype.hasOwnProperty.call(data, field));
   if (entries.length === 0) return;
+  if (Object.prototype.hasOwnProperty.call(specialityLink, 'SpecialityID')) {
+    entries.push('SpecialityID');
+    data = { ...data, ...specialityLink };
+  }
   await require('../privacy/retainedVersion').retainedVersion(db,{table:'DoctorAppointment',where:'DoctorAppointmentId=?',args:[id],mutate:connection=>connection.query(
     `UPDATE DoctorAppointment SET ${entries.map((field) => `${field} = ?`).join(', ')} WHERE DoctorAppointmentId = ?`,
     [...entries.map((field) => data[field]), id]

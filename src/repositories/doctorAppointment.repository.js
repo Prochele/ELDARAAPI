@@ -1,39 +1,9 @@
 const db = require('../config/db');
 const { createRecordMetadataService, utcISO } = require('../services/recordMetadata.service');
 const metadata = createRecordMetadataService({pool:db});
+const specialities = require('../services/doctorSpeciality.service').createDoctorSpecialityService({ pool: db });
 
-exports.addDoctorAppointment = async (data) => {
-    const {
-        PatronId,
-        AppointmentDate,
-        AppointmentTime,
-        DoctorName,
-        Specialist,
-        HospitalName,
-        Address,
-        PhoneNumber,
-        AppointmentDescription,
-        CreatedBy
-    } = data;
-
-    const [rows] = await db.query(
-        `CALL USP_AddDoctorAppointment(?,?,?,?,?,?,?,?,?,?)`,
-        [
-            PatronId,
-            AppointmentDate,
-            AppointmentTime,
-            DoctorName,
-            Specialist,
-            HospitalName,
-            Address,
-            PhoneNumber,
-            AppointmentDescription,
-            CreatedBy
-        ]
-    );
-
-    return rows[0][0];
-};
+exports.addDoctorAppointment = data => specialities.createAppointment(data);
 
 exports.getDoctorAppointments = async (PatronId) => {
     const [rows] = await db.query(
@@ -42,10 +12,11 @@ exports.getDoctorAppointments = async (PatronId) => {
     );
 
     const details = await metadata.feedbackDetails(rows[0].map(row => row.DoctorAppointmentId), PatronId);
-    return rows[0].map(row => {
+    const appointments = await specialities.decorateAppointments(rows[0].map(row => {
         const detail = details.find(item => Number(item.DoctorAppointmentId) === Number(row.DoctorAppointmentId));
         return {...row,...detail,FeedbackEnteredAtUTC:utcISO(detail?.FeedbackEnteredAtUTC),FeedbackUpdatedAtUTC:utcISO(detail?.FeedbackUpdatedAtUTC)};
-    });
+    }));
+    return require('../services/doctorPrescriptionRuntime').service().decorate(appointments, PatronId);
 };
 
 exports.addFeedback = async (DoctorAppointmentId, Feedback, actor) => {
