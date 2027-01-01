@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const admin = require('firebase-admin');
 
 let firebaseInitialized = false;
@@ -30,7 +31,15 @@ const sendFCM = async (tokens, payload) => {
     console.log('FCM skipped because no push tokens were found.');
     return;
   }
-  //console.log('DATA:', payload);
+  const scheduleIds = payload.medicines.map(dose => String(dose.scheduleId));
+  const patronId = String(payload.patronId);
+  const payloadJson = JSON.stringify(payload);
+  // Android's background notification exposes its tag, but not the push's data payload.
+  // A unique suffix keeps each alert independent.
+  const tag = /^\d+$/.test(patronId) && scheduleIds.length &&
+    scheduleIds.every(id => /^\d+$/.test(id))
+    ? `eldara-dose:${patronId}:${scheduleIds.join('.')}:${randomUUID()}`
+    : null;
   const response = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: {
@@ -41,13 +50,15 @@ const sendFCM = async (tokens, payload) => {
       title: 'Medicine Reminder',
       body: 'Time to take your medicine',
       type: 'MEDICINE_REMINDER',
-      payload: JSON.stringify(payload)
+      payload: payloadJson
     },
     android: {
       priority: 'high',
       notification: {
         channelId: 'medicine-reminders',
         sound: 'default',
+        // Preserve delivery if a large grouped alert leaves no room for the tag.
+        ...(tag && Buffer.byteLength(payloadJson) + Buffer.byteLength(tag) <= 3800 ? { tag } : {}),
       },
     }
   });
