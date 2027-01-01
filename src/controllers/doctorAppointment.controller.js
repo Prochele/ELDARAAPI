@@ -22,7 +22,7 @@ exports.getDoctorAppointments = async (req, res, next) => {
 
 exports.addFeedback = async (req, res, next) => {
     try {
-        const result = await service.addFeedback(req.body);
+        const result = await service.addFeedback(req.body, req.user);
         return response.successResponse(res, 'Success', result);
     } catch (err) {
         next(err);

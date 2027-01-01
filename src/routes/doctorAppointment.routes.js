@@ -4,6 +4,10 @@ const controller = require('../controllers/doctorAppointment.controller');
 const auth = require('../middlewares/session.middleware');
 const {guard,resource}=require('../middlewares/careAccess.middleware');
 
+router.use(require('./doctorPrescription.routes').createDoctorPrescriptionRouter({
+ service: require('../services/doctorPrescriptionRuntime').service(), authenticate: auth,
+}));
+
 // Add Appointment
 router.post('/', auth, guard(r=>r.body.PatronId), controller.addDoctorAppointment);
 

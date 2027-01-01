@@ -17,7 +17,7 @@ const updatePhone = async (userId, mobileNumber) => {
   return accountRepository.updatePhone(userId, mobileNumber);
 };
 
-const updatePlan = async (userId, planId, paymentTransactionId, confirmation) => {
+const updatePlan = async (userId, planId, paymentTransactionId, confirmation, activePatronIds) => {
   const selectedPlanId = Number(planId);
 
   if (!Number.isInteger(selectedPlanId) || selectedPlanId <= 0) {
@@ -82,9 +82,8 @@ const updatePlan = async (userId, planId, paymentTransactionId, confirmation) =>
   }
 
   const changes=require('../billing/planChanges');
-  if(changes.enabled()) return changes.changeToFree(require('../config/db'),userId,selectedPlanId,confirmation);
-  if(confirmation) return {IsSuccess:0,Message:'Updated plan controls are not enabled yet. Your existing plan is unchanged.'};
-  return accountRepository.updatePlan(userId, selectedPlanId, null);
+  if(changes.enabled()) return changes.changeToFree(require('../config/db'),userId,selectedPlanId,confirmation,activePatronIds);
+  return {IsSuccess:0,Message:'Updated plan controls are not enabled yet. Your existing plan is unchanged.'};
 };
 
 const removeAccount = async (userId) => {

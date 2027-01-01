@@ -22,8 +22,8 @@ const createBillingRepository = (pool) => {
     );
   const createIntent = async (i) => {
     await query(
-      `INSERT INTO BillingIntent (IntentID,SecretHash,AccountID,UserID,MemberGroupID,PlanID,PlanCode,ProductID,BasePlanID,AmountPaise,SignupJSON,InitialExternalID,CreatedAt,ExpiresAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 1 DAY))`,
+      `INSERT INTO BillingIntent (IntentID,SecretHash,AccountID,UserID,MemberGroupID,PlanID,PlanCode,ProductID,BasePlanID,AmountPaise,SignupJSON,InitialExternalID,PricingJSON,CreatedAt,ExpiresAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 1 DAY))`,
       [
         i.id,
         hash(i.secret),
@@ -37,6 +37,7 @@ const createBillingRepository = (pool) => {
         i.amount,
         i.signup ? JSON.stringify(i.signup) : null,
         i.initialExternalId || null,
+        i.pricing ? JSON.stringify(i.pricing) : null,
       ]
     );
     return getIntent(i.id);
@@ -169,8 +170,8 @@ const createBillingRepository = (pool) => {
       const end = renewalEnd(start, receipt.paidAt);
       const purchaseId = randomUUID();
       await c.query(
-        `INSERT INTO BillingPurchase (PurchaseID,IntentID,Provider,ReceiptHash,ReceiptToken,ProviderOrderID,MemberGroupID,UserID,PlanID,AmountPaise,PaidAt,AccessStart,AccessEnd,PlayExpiry,InitialExternalID,ExternalBody,ReportState,ReportAfter)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))`,
+        `INSERT INTO BillingPurchase (PurchaseID,IntentID,Provider,ReceiptHash,ReceiptToken,ProviderOrderID,MemberGroupID,UserID,PlanID,AmountPaise,PaidAt,AccessStart,AccessEnd,PlayExpiry,InitialExternalID,ExternalBody,PricingJSON,ReportState,ReportAfter)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))`,
         [
           purchaseId,
           id,
@@ -188,6 +189,7 @@ const createBillingRepository = (pool) => {
           receipt.playExpiry || null,
           receipt.initialExternalId || null,
           receipt.externalBody ? JSON.stringify(receipt.externalBody) : null,
+          i.PricingJSON ? JSON.stringify(require("./pricing").purchasePricing(i.PricingJSON, receipt.amountPaise ?? i.AmountPaise)) : null,
           receipt.provider === "RAZORPAY" ? "PENDING" : null,
         ]
       );
@@ -291,6 +293,7 @@ const createBillingRepository = (pool) => {
     }
   };
   return {
+    issueInvoiceNumber: (key, paidAt) => require('./invoice').issueInvoiceNumber(pool, key, paidAt),
     withLock,
     one,
     getIntent,

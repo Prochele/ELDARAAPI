@@ -88,4 +88,9 @@ const sendCareFCM=async(device,notice)=>{
   }
   return admin.messaging().send(message);
 };
-module.exports = { sendFCM, sendScheduleFCM, sendCareFCM };
+const sendMedicineEndingFCM = async (device, reminder) => {
+  if (!firebaseInitialized) throw Object.assign(new Error('Firebase unavailable'), { code: 'firebase/not-initialized' });
+  const { buildMedicineEndingMessage } = require('./medicineEndingReminder.util');
+  return admin.messaging().send(buildMedicineEndingMessage(device, reminder));
+};
+module.exports = { sendFCM, sendScheduleFCM, sendCareFCM, sendMedicineEndingFCM };

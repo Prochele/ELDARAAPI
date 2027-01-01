@@ -3,9 +3,11 @@
 require("dotenv").config({ quiet: true });
 const { createGoogleClient } = require("../src/billing/google");
 const d = require("../src/billing/domain");
+const pricing = require("../src/billing/pricing");
 const run = async () => {
   const required = [
     "BILLING_CONTACT_SECRET",
+    "BILLING_SERVICE_SAC",
     "PLAY_BILLING_PRODUCTS",
     "PLAY_SERVICE_ACCOUNT_EMAIL",
     "PLAY_SERVICE_ACCOUNT_PRIVATE_KEY",
@@ -14,6 +16,8 @@ const run = async () => {
   const missing = required.filter((k) => !process.env[k]);
   if (missing.length)
     throw new Error(`Missing configuration: ${missing.join(", ")}`);
+  if (!/^\d{6}$/.test(process.env.BILLING_SERVICE_SAC))
+    throw new Error("BILLING_SERVICE_SAC must contain six digits");
   if (process.env.BILLING_CONTACT_SECRET.length < 32)
     throw new Error("BILLING_CONTACT_SECRET must have at least 32 characters");
   if (
@@ -39,7 +43,7 @@ const run = async () => {
       const p = d.productFor(plan);
       d.validateCatalog(await google.catalog(p.productId), {
         BasePlanID: p.basePlanId,
-        AmountPaise: Math.round(Number(plan.MonthlyPrice) * 100),
+        AmountPaise: pricing.quote(plan.MonthlyPrice).totalPaise,
       });
       console.log(
         `${plan.PlanCode}: monthly prepaid INR price matches Google Play`
@@ -52,6 +56,10 @@ const run = async () => {
       "BillingRenewalEmail",
     ])
       await pool.query(`SELECT 1 FROM ${table} LIMIT 1`);
+    await pool.query("SELECT PricingJSON FROM BillingIntent LIMIT 1");
+    await pool.query("SELECT PricingJSON FROM BillingPurchase LIMIT 1");
+    await pool.query("SELECT NextNumber FROM BillingInvoiceSequence LIMIT 1");
+    await pool.query("SELECT InvoiceNumber FROM BillingTaxInvoice LIMIT 1");
     console.log(
       "India billing configuration checks passed. Complete device testing before production activation."
     );

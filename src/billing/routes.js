@@ -83,4 +83,25 @@ router.post(
     service.recover(req.params.id, req.body.secret, req.body.purchaseToken)
   )
 );
+router.post(
+  "/intents/:id/registration-otp",
+  rateLimit({ windowMs: 60000, limit: 3, standardHeaders: true, legacyHeaders: false }),
+  handle((req) => service.sendRegistrationRecoveryOtp(
+    req.params.id, req.body.secret, req.body.mobileNumber, req.body.emailId
+  ))
+);
+router.post(
+  "/intents/:id/registration-otp/verify",
+  rateLimit({ windowMs: 60000, limit: 10, standardHeaders: true, legacyHeaders: false }),
+  handle((req) => service.verifyRegistrationRecoveryOtp(
+    req.params.id, req.body.secret, req.body.mobileNumber, req.body.otp, req.body.emailId
+  ))
+);
+router.post(
+  "/intents/:id/registration-recover",
+  handle((req) => service.recoverRegistration(
+    req.params.id, req.body.secret, req.body.mobileNumber,
+    req.body.mobileProof, req.body.purchaseToken, req.body.emailId
+  ))
+);
 module.exports = { router, repository, google, service };

@@ -1,6 +1,7 @@
 // src/repositories/medicine.repository.js
 
 const db = require('../config/db');
+const doctorService = require('../services/medicineDoctor.service').createMedicineDoctorService({ pool: db });
 
 const addMedicineSchedule = async (data) => {
   const {
@@ -18,8 +19,8 @@ const addMedicineSchedule = async (data) => {
     createdBy,
     fileId
   } = data;
-try {
-  const [rows] = await db.query(
+const callExistingProcedure = async connection => {
+  const [rows] = await connection.query(
     `CALL USP_InsertMedicineSchedule(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       patronId,
@@ -39,10 +40,14 @@ try {
   );
 
   return rows;
+  };
+  if (data.doctorSelection) return doctorService.save(data, data.doctorSelection, callExistingProcedure);
+  try {
+    return await callExistingProcedure(db);
   } catch (err) {
-  console.error('DB ERROR...........:', err);
-  throw err;
-}
+    console.error('DB ERROR...........:', err);
+    throw err;
+  }
 };
 
 const logMedicineStatus = async (data) => {

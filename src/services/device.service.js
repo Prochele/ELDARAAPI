@@ -38,7 +38,20 @@ const saveDeviceToken = async (body) => {
     // Older deployments can still register medicine push tokens before the migration is applied.
     if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
   }
-  return { userId, scheduleRemindersRegistered };
+  const result = { userId, scheduleRemindersRegistered };
+  // New alerts are opt-in by client capability, never inferred from an app version.
+  // A missing migration cannot break existing device/medicine token registration.
+  try {
+    const { createMedicineEndingReminderRepository } = require('../repositories/medicineEndingReminder.repository');
+    const supported = scheduleRemindersRegistered && body.supportsMedicineEndingReminders === true;
+    await createMedicineEndingReminderRepository().registerDevice(
+      userId, deviceUUID, pushToken, supported, body.sessionToken);
+    if (body.supportsMedicineEndingReminders === true) result.medicineEndingRemindersRegistered = supported;
+  } catch (error) {
+    if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    if (body.supportsMedicineEndingReminders === true) result.medicineEndingRemindersRegistered = false;
+  }
+  return result;
 };
 
 const getScheduleReminderNotifications = async (userId) => {

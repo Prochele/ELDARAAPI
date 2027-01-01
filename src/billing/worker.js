@@ -1,5 +1,6 @@
 const { enabled } = require("./domain");
 const { parse } = require("./repository");
+const pricing = require("./pricing");
 const createBillingWorker = ({
   repository: r,
   google,
@@ -16,9 +17,10 @@ const createBillingWorker = ({
         } catch (e) {
           if (e.remoteStatus !== 409) throw e;
           const existing = await google.reported(p.IntentID);
+          const expected = pricing.amounts(p);
           if (
-            existing.originalPreTaxAmount?.priceMicros !==
-            String(p.AmountPaise * 10000)
+            existing.originalPreTaxAmount?.priceMicros !== pricing.micros(expected.basePaise).priceMicros ||
+            String(existing.originalTaxAmount?.priceMicros || '0') !== pricing.micros(expected.taxPaise).priceMicros
           )
             throw new Error("Reporting conflict");
         }
@@ -28,6 +30,9 @@ const createBillingWorker = ({
         );
       }
       if (p.RefundAmountPaise > Number(p.ReportedRefundPaise || 0)) {
+        const original = pricing.amounts(p);
+        const refunded = pricing.allocate(original, Number(p.RefundAmountPaise));
+        const previouslyRefunded = pricing.allocate(original, Number(p.ReportedRefundPaise || 0));
         try {
           await google.refund(p.IntentID, {
             refundTime: new Date(p.RefundedAt || new Date()).toISOString(),
@@ -36,22 +41,16 @@ const createBillingWorker = ({
               : {
                   partialRefund: {
                     refundId: `refund-${p.RefundAmountPaise}`,
-                    refundPreTaxAmount: {
-                      priceMicros: String(
-                        (p.RefundAmountPaise -
-                          Number(p.ReportedRefundPaise || 0)) *
-                          10000
-                      ),
-                      currency: "INR",
-                    },
+                    refundPreTaxAmount: pricing.micros(refunded.basePaise - previouslyRefunded.basePaise),
+                    refundTaxAmount: pricing.micros(refunded.taxPaise - previouslyRefunded.taxPaise),
                   },
                 }),
           });
         } catch (e) {
           const reported = await google.reported(p.IntentID);
           if (
-            Number(reported.currentPreTaxAmount?.priceMicros) !==
-            (p.AmountPaise - p.RefundAmountPaise) * 10000
+            Number(reported.currentPreTaxAmount?.priceMicros) !== (original.basePaise - refunded.basePaise) * 10000 ||
+            Number(reported.currentTaxAmount?.priceMicros || 0) !== (original.taxPaise - refunded.taxPaise) * 10000
           )
             throw e;
         }
@@ -69,7 +68,7 @@ const createBillingWorker = ({
         "UPDATE BillingPurchase SET ReportAttempts=ReportAttempts+1,ReportAfter=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE) WHERE PurchaseID=?",
         [p.PurchaseID]
       );
-      console.error("Billing report retry required", p.PurchaseID);
+      require('../utils/logger.util').error("Billing report retry required", p.PurchaseID);
     }
   };
   const reminders = async () => {
@@ -110,7 +109,7 @@ const createBillingWorker = ({
           "UPDATE BillingRenewalEmail SET State='UNKNOWN' WHERE MemberGroupID=? AND ExpiryDate=?",
           [row.MemberGroupID, row.PlanEndDate]
         );
-        console.error("Renewal email delivery needs review", row.MemberGroupID);
+        require('../utils/logger.util').error("Renewal email delivery needs review", row.MemberGroupID);
       }
     }
     // Ambiguous SES delivery is not blindly retried: prevent duplicate reminders.
@@ -167,13 +166,16 @@ const createBillingWorker = ({
       );
       if (!claim.affectedRows) continue;
       try {
+        const priceSnapshot = pricing.validate(p.PricingJSON, p.AmountPaise);
+        const invoiceNumber = priceSnapshot ? await r.issueInvoiceNumber(`billing:${p.PurchaseID}`, p.PaidAt) : `INV-${p.PurchaseID}`;
         await sendInvoice({
+          pricing: priceSnapshot,
           toEmail: p.EmailID,
           firstName: p.FirstName,
           lastName: p.LastName,
           mobileNumber: p.MobileNumber,
           planName: `ELDARA ${p.PlanName} — one month, manual renewal`,
-          invoiceNumber: `INV-${p.PurchaseID}`,
+          invoiceNumber,
           paymentTransactionId: p.PurchaseID,
           amountPaise: p.AmountPaise,
           currency: "INR",
@@ -190,7 +192,7 @@ const createBillingWorker = ({
           "UPDATE BillingPurchase SET InvoiceState='UNKNOWN' WHERE PurchaseID=?",
           [p.PurchaseID]
         );
-        console.error("Billing invoice delivery needs review", p.PurchaseID);
+        require('../utils/logger.util').error("Billing invoice delivery needs review", p.PurchaseID);
       }
     }
     await r.query(
@@ -212,7 +214,7 @@ const createBillingWorker = ({
         try {
           await syncPurchase(p);
         } catch {
-          console.error("Billing reconciliation pending", p.PurchaseID);
+          require('../utils/logger.util').error("Billing reconciliation pending", p.PurchaseID);
         }
       const [pending] = await r.query(
         "SELECT * FROM BillingIntent WHERE State='CREATED' AND ProviderOrderID IS NOT NULL AND CreatedAt>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) ORDER BY CreatedAt LIMIT 30"
@@ -225,7 +227,7 @@ const createBillingWorker = ({
           const p = payments.items?.find((x) => x.status === "captured");
           if (p) await service.applyRazorpay(i, p);
         } catch {
-          console.error("Pending payment reconciliation", i.IntentID);
+          require('../utils/logger.util').error("Pending payment reconciliation", i.IntentID);
         }
       try {
         if (process.env.PLAY_RTDN_SUBSCRIPTION) {
@@ -253,12 +255,12 @@ const createBillingWorker = ({
               }
               await google.ackMessages([message.ackId]);
             } catch {
-              console.error("Billing notification pending reconciliation");
+              require('../utils/logger.util').error("Billing notification pending reconciliation");
             }
           }
         }
       } catch {
-        console.error("Billing notification transport unavailable");
+        require('../utils/logger.util').error("Billing notification transport unavailable");
       }
       await reminders();
       await invoices();
@@ -284,7 +286,7 @@ const startBillingWorker = () => {
     worker
       .tick()
       .catch(() =>
-        console.error(
+        require('../utils/logger.util').error(
           "Billing worker failed; review configuration and database migration"
         )
       );

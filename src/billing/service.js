@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const d = require("./domain");
+const pricing = require("./pricing");
 const { parse } = require("./repository");
 const createBillingService = ({
   repository: r,
@@ -7,6 +8,7 @@ const createBillingService = ({
   plans,
   fetcher = (...args) => fetch(...args),
   env = process.env,
+  otpService,
 }) => {
   const assertEnabled = () => {
     if (!d.enabled())
@@ -44,15 +46,12 @@ const createBillingService = ({
     const plan = await plans.getActivePlanById(Number(payload.planId));
     if (!plan || Number(plan.MonthlyPrice) <= 0)
       d.fail("Select an available paid plan");
-    const amount = Math.round(Number(plan.MonthlyPrice) * 100);
+    const quote = pricing.quote(plan.MonthlyPrice);
+    const amount = quote.totalPaise;
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 2147483647)
       d.fail("Invalid configured plan price", 503);
     const product = d.productFor(plan);
-    d.validateCatalog(await google.catalog(product.productId), {
-      BasePlanID: product.basePlanId,
-      AmountPaise: Math.round(Number(plan.MonthlyPrice) * 100),
-    });
-    let signup, accountId, groupId, account, initialExternalId;
+    let signup, accountId, groupId, account, initialExternalId, billingAddress;
     if (userId) {
       account = await r.getAccount(userId);
       if (!account || account.CountryCode !== "IN")
@@ -64,20 +63,14 @@ const createBillingService = ({
           "Only the appropriate ELDARA account owner can purchase or renew this plan",
           403
         );
+      d.assertRenewalAllowed(account);
       if(require('./planChanges').enabled()){
         const preserved=await require('./planChanges').resumablePaidAccess({query:(...args)=>r.query(...args)},userId);
         if(preserved?.planId===Number(plan.PlanID))d.fail('You already have remaining paid time for this plan. Resume it from Change Plan without paying again.',409);
       }
+      billingAddress = account;
       groupId = account.MemberGroupID;
       accountId = account.AccountID || d.hash(`eldara-group:${groupId}`);
-      if (
-        Number(account.MonthlyPrice) > 0 &&
-        Number(account.PlanID) !== Number(plan.PlanID) &&
-        new Date(account.PlanEndDate) > new Date()
-      )
-        d.fail(
-          "You can renew this plan now, or choose another paid plan after expiry"
-        );
       const previous = await r.latest(groupId);
       if (
         previous?.Provider === "RAZORPAY" &&
@@ -120,6 +113,7 @@ const createBillingService = ({
       )
         d.fail("Enter a valid date of birth");
       const geo = await r.geoForSignup(signup);
+      billingAddress = geo;
       if (!geo || geo.CountryCode !== "IN")
         d.fail("An Indian billing address is required");
       if (
@@ -134,6 +128,13 @@ const createBillingService = ({
         .update(`${signup.emailId}:${signup.mobileNumber}`)
         .digest("hex");
     }
+    pricing.assertQuote(payload, quote);
+    const priceSnapshot = pricing.snapshot(quote, billingAddress, env);
+    pricing.assertInvoiceReady(priceSnapshot);
+    d.validateCatalog(await google.catalog(product.productId), {
+      BasePlanID: product.basePlanId,
+      AmountPaise: amount,
+    });
     const id = crypto.randomUUID(),
       secret = crypto.randomBytes(32).toString("base64url");
     const i = await r.createIntent({
@@ -146,7 +147,8 @@ const createBillingService = ({
       product,
       signup,
       initialExternalId,
-      amount: Math.round(Number(plan.MonthlyPrice) * 100),
+      amount,
+      pricing: priceSnapshot,
     });
     return {
       intentId: id,
@@ -155,6 +157,7 @@ const createBillingService = ({
       productId: i.ProductID,
       basePlanId: i.BasePlanID,
       amountPaise: i.AmountPaise,
+      pricing: priceSnapshot,
       currency: "INR",
       initialExternalId: i.InitialExternalID,
       lockedProvider: initialExternalId ? "RAZORPAY" : null,
@@ -165,6 +168,11 @@ const createBillingService = ({
       assertEnabled();
       let i = await authorize(id, secret);
       if (i.State === "APPLIED") return { completed: true };
+      if (i.UserID) {
+        const account = await r.getAccount(i.UserID);
+        if (!account) d.fail('Account plan could not be confirmed. Please sign in again.', 403);
+        d.assertRenewalAllowed(account);
+      }
       if (new Date(i.ExpiresAt) < new Date())
         d.fail(
           "This payment session expired. Restore completed payments before trying again."
@@ -213,10 +221,10 @@ const createBillingService = ({
       externalId = i.IntentID;
     const body = {
       originalPreTaxAmount: {
-        priceMicros: String(i.AmountPaise * 10000),
+        priceMicros: pricing.micros(pricing.amounts(i).basePaise).priceMicros,
         currency: "INR",
       },
-      originalTaxAmount: { priceMicros: "0", currency: "INR" },
+      originalTaxAmount: pricing.micros(pricing.amounts(i).taxPaise),
       transactionTime: paidAt.toISOString(),
       recurringTransaction: {
         ...(i.InitialExternalID
@@ -226,7 +234,7 @@ const createBillingService = ({
       },
       userTaxAddress: {
         regionCode: "IN",
-        administrativeArea: String(account.ProvinceName).toUpperCase(),
+        administrativeArea: String(pricing.amounts(i).placeOfSupply || account.ProvinceName).toUpperCase(),
       },
     };
     return r.apply(i.IntentID, {
@@ -255,7 +263,8 @@ const createBillingService = ({
     if (previous) return previous;
     const purchase = await google.purchase(token),
       item = d.validatePlay(purchase, i);
-    d.validateCatalog(await google.catalog(i.ProductID), i);
+    // The original quote is immutable. A later catalog price change must not
+    // prevent recovery of a payment already completed at the earlier price.
     const orderId = item.latestSuccessfulOrderId || purchase.latestOrderId;
     const order = await google.order(orderId);
     if (order.purchaseToken !== token || !["PROCESSED"].includes(order.state))
@@ -294,7 +303,7 @@ const createBillingService = ({
         [id]
       );
     } catch {
-      console.error("Billing acknowledgement pending", id);
+      require('../utils/logger.util').error("Billing acknowledgement pending", id);
     }
     return result;
   };
@@ -321,11 +330,14 @@ const createBillingService = ({
     const i = await authorize(id, secret),
       p = await r.applied(id);
     if (p) return { completed: true, ...p };
+    if (i.State === "CANCELLED") return { completed: false, cancelled: true };
     if (purchaseToken) {
       const remote = await google.purchase(purchaseToken);
       if (
         remote.externalAccountIdentifiers?.obfuscatedExternalAccountId !==
-        i.AccountID
+        i.AccountID ||
+        (remote.externalAccountIdentifiers?.obfuscatedExternalProfileId &&
+          remote.externalAccountIdentifiers.obfuscatedExternalProfileId !== i.IntentID)
       )
         d.fail("Purchase belongs to another account", 403);
       if (
@@ -338,6 +350,9 @@ const createBillingService = ({
         );
         return { completed: false, cancelled: true };
       }
+      if (remote.subscriptionState === "SUBSCRIPTION_STATE_PENDING")
+        return { completed: false, state: "PENDING", retryable: false };
+      return { completed: true, ...(await applyPlay(i, purchaseToken)) };
     }
     if (i.ProviderOrderID) {
       const payments = await razorpay(
@@ -346,8 +361,58 @@ const createBillingService = ({
       const payment = payments.items?.find((x) => x.status === "captured");
       if (payment)
         return { completed: true, ...(await applyRazorpay(i, payment)) };
+      // Reuse this order only after the provider confirms there is no payment
+      // awaiting capture. A lost checkout callback is never proof of failure.
+      const retryable = Array.isArray(payments.items) &&
+        payments.items.every((x) => x.status === "failed");
+      return { completed: false, state: retryable ? "RETRYABLE" : "PENDING", retryable };
     }
-    return { completed: false, state: i.State };
+    return { completed: false, state: i.State, retryable: i.State === "CREATED" };
+  };
+  const registrationContact = async (id, secret, mobileNumber, emailId) => {
+    const i = await authorize(id, secret);
+    const signup = parse(i.SignupJSON);
+    let mobileNumberOnRecord = signup?.mobileNumber ||
+      (i.State === "APPLIED" && i.UserID ? (await r.getAccount(i.UserID))?.MobileNumber : null);
+    // Cancellation deliberately erases SignupJSON. The existing obfuscated
+    // account ID can still bind the original contacts without retaining them.
+    if (!mobileNumberOnRecord && i.State === "CANCELLED" && emailId) {
+      const expected = crypto.createHmac("sha256", env.BILLING_CONTACT_SECRET)
+        .update(`${d.email(emailId)}:${d.mobile(mobileNumber)}`).digest("hex");
+      if (expected === i.AccountID) mobileNumberOnRecord = mobileNumber;
+    }
+    if (!mobileNumberOnRecord)
+      d.fail("This registration payment needs support. Please do not pay again.", 409);
+    if (!/^\d{10}$/.test(String(mobileNumber || "")) ||
+        d.mobile(mobileNumber) !== d.mobile(mobileNumberOnRecord))
+      d.fail("Enter the mobile number used for the unfinished registration.", 403);
+    return d.mobile(mobileNumberOnRecord);
+  };
+  const sendRegistrationRecoveryOtp = async (id, secret, mobileNumber, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    await (otpService || require("../services/otp.service")).generateOtp({
+      contactType: "MOBILE", contactValue: `+91${mobile}`, validateUnique: false,
+    });
+    return { sent: true };
+  };
+  const verifyRegistrationRecoveryOtp = async (id, secret, mobileNumber, otp, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    const verified = await (otpService || require("../services/otp.service")).verifyOtp({
+      contactType: "MOBILE", contactValue: `+91${mobile}`, otp,
+    });
+    if (Number(verified?.IsValid) !== 1) d.fail("The OTP is invalid or expired.", 400);
+    // Recovery remains available if new checkout has temporarily been disabled.
+    return { mobileProof: d.contactProof("MOBILE", mobile) };
+  };
+  const recoverRegistration = async (id, secret, mobileNumber, mobileProof, purchaseToken, emailId) => {
+    const mobile = await registrationContact(id, secret, mobileNumber, emailId);
+    try { d.verifyContact(mobileProof, "MOBILE", mobile); }
+    catch { d.fail("Mobile verification expired or invalid. Verify your mobile number again.", 403); }
+    const result = await recover(id, secret, purchaseToken);
+    // No customer or account details are exposed by this pre-login route.
+    return result.completed
+      ? { completed: true, PurchaseID: result.PurchaseID }
+      : result;
   };
   const restoreForUser = async (token, userId) => {
     const account = await r.getAccount(userId);
@@ -366,6 +431,9 @@ const createBillingService = ({
     completeRazorpay,
     completePlay,
     recover,
+    sendRegistrationRecoveryOtp,
+    verifyRegistrationRecoveryOtp,
+    recoverRegistration,
     recoverPlay,
     restoreForUser,
     applyPlay,

@@ -15,7 +15,8 @@ exports.insertVitals = async (data) => {
     return {
         success: true,
         message: 'Vitals recorded successfully',
-        vitalId: result
+        vitalId: result,
+        measuredAt: data.measuredAt ?? null
     };
 };
 
@@ -29,3 +30,4 @@ exports.getVitals = async (query) => {
         pagination: result.pagination
     };
 };
+exports.metadataSupport = () => repository.metadataSupport();
